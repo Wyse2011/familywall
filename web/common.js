@@ -298,3 +298,50 @@ function confetti(cheer) {
     b.animate([{ transform: "translate(0,0)", opacity: 1 }, { transform: "translate(" + x * .8 + "px," + y + "px) rotate(300deg)", opacity: 1, offset: .45 }, { transform: "translate(" + x + "px," + h * .4 + "px) rotate(800deg)", opacity: 0 }], { duration: 1300 + Math.random() * 600, easing: "ease-out" }).onfinish = function () { b.remove(); };
   })(el("i", { className: "bit" }));
 }
+
+/* If the server can't be reached, show a friendly screen instead of a dead page, and keep
+   checking so the app comes back on its own once the connection returns. On the Tailscale
+   address it points you at the Tailscale app; on the home network it just says "reconnecting". */
+function reachGuard() {
+  var box = null, busy = false;
+  var viaTailscale = /\.ts\.net$/i.test(location.hostname);
+
+  function btn(bg) {
+    return { display: "block", width: "100%", margin: "8px 0 0", padding: "13px", "font-size": "16px",
+      "font-weight": "600", color: "#fff", background: bg, border: "0", "border-radius": "10px", cursor: "pointer" };
+  }
+  function openTailscale() { try { location.href = "intent://#Intent;package=com.tailscale.ipn;end"; } catch (e) {} }
+  function retry() { busy = false; check(); }
+
+  function show() {
+    if (box) return;
+    box = el("div", { id: "reachGuard", style: { position: "fixed", inset: "0", zIndex: "99999",
+        background: "rgba(16,20,28,.94)", color: "#fff", display: "flex", "align-items": "center",
+        "justify-content": "center", padding: "24px", "text-align": "center", font: "16px/1.4 system-ui, sans-serif" } },
+      el("div", { style: { "max-width": "320px" } },
+        el("div", { style: { "font-size": "40px", "margin-bottom": "12px" } }, "📡"),
+        el("div", { style: { "font-size": "20px", "font-weight": "700", "margin-bottom": "8px" } }, "Can't reach Family Wall"),
+        el("div", { style: { opacity: ".85", "margin-bottom": "18px" } }, viaTailscale
+            ? "Make sure Tailscale is connected. I'll reconnect on my own as soon as it is."
+            : "Trying to reconnect\u2026"),
+        viaTailscale ? el("button", { onclick: openTailscale, style: btn("#2563eb") }, "Open Tailscale") : null,
+        el("button", { onclick: retry, style: btn("#394150") }, "Try again")));
+    document.body.append(box);
+  }
+  function hide() { if (box) { box.remove(); box = null; } }
+
+  function check() {
+    if (busy) return;
+    busy = true;
+    var done = false, ctrl = ("AbortController" in window) ? new AbortController() : null;
+    var t = setTimeout(function () { done = true; if (ctrl) ctrl.abort(); busy = false; show(); }, 4500);
+    fetch("/api/ping?t=" + Date.now(), { cache: "no-store", signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) { if (done) return; clearTimeout(t); busy = false; if (r && r.ok) hide(); else show(); })
+      .catch(function () { if (done) return; clearTimeout(t); busy = false; show(); });
+  }
+
+  check();
+  setInterval(check, 8000);
+  document.addEventListener("visibilitychange", function () { if (!document.hidden) retry(); });
+  window.addEventListener("online", retry);
+}

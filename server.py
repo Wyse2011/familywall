@@ -2456,6 +2456,8 @@ class Handler(BaseHTTPRequestHandler):
             if seq > since and cmd:
                 out["cmd"] = cmd
             return self.reply(200, out)
+        if url.path == "/api/ping":
+            return self.reply(200, {"ok": 1})
         if url.path != "/api/state":
             return self.reply(404, {"error": "Not found"})
         try:

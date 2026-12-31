@@ -1128,6 +1128,6 @@ function alertsFor(p) {
 window.addEventListener("hashchange", function () { if (/^#(names|chore)=/.test(location.hash) && S) { editing = false; draw(); } });
 (function loop() { refresh().catch(oops).then(function () { setTimeout(loop, 5000); }); })();
 </script>
-<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});</script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {}); reachGuard();</script>
 </body>
 </html>

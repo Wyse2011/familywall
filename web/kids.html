@@ -220,6 +220,6 @@ function switcher() {
 })();
 document.addEventListener("visibilitychange", function () { if (!document.hidden && !busy) load().catch(function () { lost.hidden = false; }); });
 </script>
-<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});</script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {}); reachGuard();</script>
 </body>
 </html>
