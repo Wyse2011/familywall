@@ -128,6 +128,18 @@ a{color:inherit}.linkbtn{display:inline-flex;align-items:center;min-height:44px;
 .hub em{position:absolute;top:10px;left:calc(50% + 14px);min-width:22px;height:22px;border-radius:11px;padding:0 6px;background:var(--red);color:var(--card);font-style:normal;font-size:13px;line-height:22px;text-align:center}
 .soon{display:flex;align-items:center;gap:10px;background:var(--solid);border-radius:14px;padding:11px 14px}
 .faces{display:flex;margin-left:auto;padding-left:6px;flex:none}.faces .face{width:28px;height:28px;font-size:13px;margin-left:-6px;border:2px solid var(--c);box-shadow:0 0 0 1.5px var(--card)}
+.hub.sm{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}.hub.sm button{padding:11px 2px 10px;font-size:12.5px;gap:6px;border-radius:16px}.hub.sm .ic{width:46px;height:46px}.hub.sm svg{width:24px;height:24px}.hub.sm em{top:6px;left:calc(50% + 10px)}
+.say{margin-bottom:10px}.say input{flex:1;min-width:0}.emo2{font-size:26px;flex:none;width:34px;text-align:center;line-height:1.2}.wide{width:100%;margin-top:10px}.lit{background:var(--card)}.card .lit,.card .small,.card .round{background:var(--page)}.acts .lit{background:var(--card)}
+.ban{background:#f2b01e;color:#17233f;border-radius:16px;padding:12px 16px;margin-bottom:10px;font-size:14px}.ban b{display:block;font-size:20px}
+.hub+.ban,.hub+.card,.hub+.item{margin-top:12px}
+.meal{margin-top:8px}.meal .grow{background:var(--page);text-align:left;display:flex;align-items:center;gap:10px;padding:6px 12px}.meal .grow .sub{display:block;font-weight:600}.meal>button:last-child:not(.grow){background:var(--page);padding:0 12px;font-size:14px}.small{min-height:36px;font-size:13px;color:var(--soft);margin-top:8px}
+.stock{padding:6px 10px 6px 4px}.stock .grow{background:none;text-align:left;padding:4px 10px}.stock .grow .sub{display:block;font-weight:600}.round{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;font-size:20px;flex:none}.qty{min-width:44px;text-align:center;font-size:15px}.late{color:var(--red)!important}
+.album{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.album button{aspect-ratio:1;padding:0;min-height:0;background-size:cover;background-position:center;border-radius:10px}.album .sure{outline:4px solid var(--red);outline-offset:-4px}
+.bar{height:8px;border-radius:4px;background:var(--empty);overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--gold);border-radius:4px}.goal{margin-top:10px}
+.badges{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}.badges>div{text-align:center;font-size:12px;font-weight:600;color:var(--soft);background:var(--page);border-radius:12px;padding:10px 6px}.badges span{display:block;font-size:30px;filter:grayscale(1);opacity:.35}.badges .got{color:var(--ink)}.badges .got span{filter:none;opacity:1}
+.codes{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.codes>div{background:#fff;color:#111;border-radius:12px;padding:12px;text-align:center;font-size:14px;break-inside:avoid}.codes img{width:100%;image-rendering:pixelated;display:block}.codes b{display:block}
+.scan{min-height:80vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;font-size:18px}.huge{font-size:96px;line-height:1.1}.scan .main{min-height:64px;font-size:22px;padding:0 48px;border-radius:32px}.scan>button:last-child{background:none;color:var(--soft)}
+@media print{body{background:#fff;padding:0;max-width:none}#tabs,#fab,#toast,.noprint{display:none!important}.codes{grid-template-columns:repeat(3,1fr)}.codes>div{border:1px dashed #999}}
 /* Stop Chrome's swipe-to-go-back from leaving the page when swiping between days. */
 html,body{overscroll-behavior-x:none}
 </style>
@@ -139,11 +151,13 @@ html,body{overscroll-behavior-x:none}
 <div id="quick" role="dialog" aria-modal="true" hidden></div>
 <div id="toast" role="status"></div>
 <script src="/common.js"></script>
+<script src="/phone-more.js"></script>
 <script>
 var S = null, tab = "home", view = "day", cursor = "", only = 0, place = "", editing = false, seen = "", firstVersion = "";
 var app = document.getElementById("app"), tabs = document.getElementById("tabs"), fab = document.getElementById("fab"), quick = document.getElementById("quick");
 var TABS = [["home", "Home"], ["calendar", "Calendar"], ["stars", "Stars"], ["chores", "Chores"], ["shop", "Shop"], ["recipes", "Recipes"]];
-function show() { app.replaceChildren.apply(app, [].concat.apply([], arguments).filter(Boolean));
+function flat(list) { return [].slice.call(list).reduce(function (a, x) { return a.concat(Array.isArray(x) ? flat(x) : x ? [x] : []); }, []); }
+function show() { app.replaceChildren.apply(app, flat(arguments));
   tabs.hidden = !S.parent || !person(S.me).hasPin || tab === "home";
   fab.hidden = editing || !S.parent;
   /* Keep the scroll position when the same screen just refreshes. */
@@ -172,6 +186,8 @@ function refresh() {
   return load().then(function () {
     var key = JSON.stringify(Object.assign({}, S, { now: 0, timers: 0, weather: S.weather && S.weather.place }));
     /* Star history keeps its place while someone is reading back through it. */
+    var on = document.activeElement;  // don't wipe out what someone is typing
+    if (seen && on && on.value && app.contains(on) && !editing && (on.tagName === "TEXTAREA" || (on.tagName === "INPUT" && on.type !== "checkbox"))) return;
     if (editing || key === seen || ((tab === "history" || tab === "search") && place.split(",")[0] === tab)) return;
     seen = key; draw();
   });
@@ -182,6 +198,7 @@ function act(path, body, message) {
 }
 function draw() {
   if (editing) return;
+  if (location.hash.slice(0, 7) === "#chore=") return drawScan(+location.hash.slice(7));
   if (!S.parent) return drawPin();
   if (!person(S.me).hasPin) return choosePin(person(S.me), true);
   /* A link ending in #names=Ann,Bob opens the names form already filled in. */
@@ -191,12 +208,12 @@ function draw() {
     return editNames(given);
   }
   tabs.replaceChildren.apply(tabs, TABS.map(function (t) {
-    var n = t[0] === "stars" ? S.requests.length : 0;
+    var n = t[0] === "stars" ? S.requests.length + S.checks.length : 0;
     var b = el("button", { "aria-label": t[1] + (n ? ", " + n + " waiting" : ""), onclick: function () { openTab(t[0]); } }, badge(t[0]), n ? el("em", {}, String(n)) : null);
     if (t[0] === tab) b.setAttribute("aria-current", "page");
     return b;
   }));
-  ({ home: drawHome, calendar: drawCalendar, stars: drawStars, chores: drawChores, shop: drawShop, rewards: drawRewards, family: drawFamily, settings: drawSettings, recipes: drawRecipes, history: drawHistory, search: drawSearch, labels: drawLabels, me: drawMe })[tab]();
+  (({ home: drawHome, calendar: drawCalendar, stars: drawStars, chores: drawChores, shop: drawShop, rewards: drawRewards, family: drawFamily, settings: drawSettings, recipes: drawRecipes, history: drawHistory, search: drawSearch, labels: drawLabels, me: drawMe })[tab] || MORE[tab])();
 }
 /* ---- Home ---- */
 /* The phone's own back button closes a form first, then returns to Home. */
@@ -217,6 +234,8 @@ window.addEventListener("popstate", function () {
   closeQuick(); setHome();
 });
 var ICONS = {
+  meals: "M7 3v7a2 2 0 0 1-4 0V3M5 12v9M5 3v6M17 21v-7M17 14c-2.5 0-3.5-2-3.5-5.5S15 3 17 3z", pantry: "M6 3h12v18H6zM6 10h12M9 6v1.5M9 13v3", notes: "M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5",
+  lists: "M6 3h12v18H6zM9 8h6M9 12h6M9 16h3", remind: "M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4M12 3v2", house: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V15h7v-1.1A6 6 0 0 0 12 3z", photos: "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M16 9h.01",
   routine: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.7 1.7M17.3 17.3L19 19M5 19l1.7-1.7M17.3 6.7L19 5",
   recipes: "M4 11h16v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM2 11h20M9 3c-1 1.5 1 2.5 0 4M14 3c-1 1.5 1 2.5 0 4",
   search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20.5 20.5",
@@ -231,7 +250,8 @@ function icon(name, color) {
   return s;
 }
 var TONES = { routine: ["#ffe9b0", "#7d5600"], home: ["#dde3ec", "#43506a"], calendar: ["#ffd9d2", "#a63a26"], chores: ["#cfeedd", "#1d6b43"], rewards: ["#ffe9b0", "#7d5600"], shop: ["#d3e5fb", "#1f5596"],
-  stars: ["#fff0b8", "#7d5600"], quests: ["#e4daf8", "#5b3fa6"], recipes: ["#d2eef0", "#17646b"], past: ["#d2eef0", "#17646b"], family: ["#fbd8e6", "#9a2f60"], settings: ["#dde3ec", "#43506a"] };
+  stars: ["#fff0b8", "#7d5600"], quests: ["#e4daf8", "#5b3fa6"], recipes: ["#d2eef0", "#17646b"], past: ["#d2eef0", "#17646b"], family: ["#fbd8e6", "#9a2f60"], settings: ["#dde3ec", "#43506a"],
+  meals: ["#ffdfc4", "#9a4a12"], pantry: ["#d3e5fb", "#1f5596"], notes: ["#fbd8e6", "#9a2f60"], lists: ["#cfeedd", "#1d6b43"], remind: ["#ffd9d2", "#a63a26"], house: ["#fff0b8", "#7d5600"], photos: ["#e4daf8", "#5b3fa6"] };
 function badge(name) { return el("span", { className: "ic", style: { background: TONES[name][0] } }, icon(name, TONES[name][1])); }
 function soon(e) {
   return el("button", { className: "ev soon", style: paint(e), onclick: function () { leave(); tab = "calendar"; view = "day"; cursor = e.on; draw(); editEvent(e); } },
@@ -248,17 +268,19 @@ function drawHome() {
       leave(); tab = "settings"; form("Family name", [{ key: "familyName", label: "Shown at the top of Home", value: S.family }], function (v) { act("options", v, "Saved.").then(function () { goHome(); }); });
     } }, S.family)), el("span", {}, S.weather ? Math.round(S.weather.now.temp) + "°" : ""),
       el("button", { "aria-label": "Your profile, " + person(S.me).name, onclick: function () { openTab("me"); } }, face(person(S.me)))),
-    el("div", { className: "hub" },
-      tile("calendar", "Calendar"), tile("chores", "Chores", 0, function () { folk = 0; openTab("chores"); }), tile("rewards", "Rewards"),
-      tile("shop", "Shopping", need), tile("stars", "Stars", S.requests.length), tile("quests", "Up for grabs", 0, function () { folk = -1; openTab("chores"); }),
-      tile("recipes", "Recipes"), tile("family", "Family"), tile("settings", "Settings")),
+    sayBox(), el("div", { className: "hub sm" },
+      tile("calendar", "Calendar"), tile("chores", "Chores", S.checks.length, function () { folk = 0; openTab(S.checks.length ? "checks" : "chores"); }), tile("stars", "Stars", S.requests.length), tile("rewards", "Rewards"),
+      tile("shop", "Shopping", need), tile("meals", "Meals"), tile("recipes", "Recipes"), tile("pantry", "Pantry", S.pantry.filter(function (p) { return p.soon && p.qty > 0; }).length),
+      tile("notes", "Notes"), tile("lists", "Lists"), tile("quests", "Up for grabs", 0, function () { folk = -1; openTab("chores"); }), tile("remind", "Reminders", S.reminders.filter(function (r) { return r.due; }).length),
+      tile("house", "Smart home"), tile("photos", "Photos"), tile("family", "Family"), tile("settings", "Settings")),
+    homeCards(),
     S.chores.filter(function (c) { return c.ringing; }).map(function (c) {
       return el("div", { className: "late-card" }, el("span", { className: "emo" }, iconOf(c) || "⏰"), el("span", { className: "grow" }, el("b", {}, c.title), (person(c.person) || {}).name + ", by " + byTime(c.alert)), el("button", { onclick: function () { act("toggle", { id: c.id, done: true }, "Done."); } }, "Done"));
     }),
     S.countdowns.length > 0 && el("h2", {}, "Counting down"), S.countdowns.length > 0 && el("div", { className: "downs" }, S.countdowns.map(function (e) {
       return el("button", { style: paint(e), onclick: function () { leave(); tab = "calendar"; view = "day"; go(e.on); editEvent(e); } }, el("b", {}, howLong(e.left)), named(e), el("span", {}, shortDay(e.on)));
     })),
-    el("h2", {}, DAYS[t.getUTCDay()] + ", " + MONTHS[t.getUTCMonth()] + " " + t.getUTCDate()), on(today).length ? on(today).map(soon) : el("p", { className: "sub" }, "Nothing planned today."),
+    el("h2", {}, DAYS[t.getUTCDay()] + ", " + MONTHS[t.getUTCMonth()] + " " + t.getUTCDate()), mealsOn(today).map(function (m) { return el("button", { className: "ev", style: { "--c": "#d9861a" }, onclick: function () { openTab("meals"); } }, SLOTNAME[m.slot] + ": " + m.title, m.start && el("span", { className: "t" }, "Start at " + clock(m.start))); }), on(today).length ? on(today).map(soon) : el("p", { className: "sub" }, "Nothing planned today."),
     on(next).length > 0 && el("h2", {}, "Tomorrow"), on(next).map(soon));
 }
 /* ---- Signing in ---- */
@@ -314,7 +336,7 @@ function drawMe() {
 }
 function drawStars() {
   show(el("h1", {}, "Stars"), kids().length > 0 && el("button", { className: "main", style: { width: "100%", "margin-bottom": "12px" }, onclick: function () { giveStars(); } }, "Give or take away stars"),
-    S.requests.length > 0 && el("h2", {}, "Waiting for you"),
+    S.checks.length > 0 && wide(S.checks.length + (S.checks.length === 1 ? " chore needs" : " chores need") + " your OK", function () { openTab("checks"); }, { className: "wide main", style: { "margin-bottom": "12px" } }), S.requests.length > 0 && el("h2", {}, "Waiting for you"),
     S.requests.map(function (r) {
       return el("div", { className: "card" }, el("b", {}, (person(r.person) || {}).name + " wants: " + r.title), el("div", { className: "sub" }, stars(r.quarters) + " stars"),
         el("div", { className: "acts" }, el("button", { onclick: function () { act("decide", { id: r.id, approve: false }, "Declined. No stars were used."); } }, "Not now"),
@@ -323,10 +345,10 @@ function drawStars() {
     kids().map(function (p) {
       var list = S.chores.filter(function (c) { return c.person === p.id && c.today; }), done = list.filter(function (c) { return c.done; }).length;
       return el("button", { className: "item row", style: { "--c": p.color }, onclick: function () { starHistory(p.id); } }, face(p),
-        el("span", { className: "grow" }, p.name, el("div", { className: "sub" }, done + " of " + list.length + " chores done today")), el("span", { className: "big" }, stars(p.balance)), starIcon(4));
+        el("span", { className: "grow" }, p.name, el("div", { className: "sub" }, done + " of " + list.length + " chores done today"), goalBar(p)), el("span", { className: "big" }, stars(p.balance)), starIcon(4));
     }),
     kids().length ? el("p", { className: "sub" }, "Tap a name to see where their stars came from.") : el("p", {}, "Add your kids under Family first."),
-    el("button", { style: { "margin-top": "14px", width: "100%" }, onclick: function () { starHistory(0); } }, "See all star history"));
+    el("button", { style: { "margin-top": "14px", width: "100%" }, onclick: function () { starHistory(0); } }, "See all star history"), kids().length > 0 && wide("Goals and badges", function () { openTab("badges"); }));
 }
 /* Every star given, taken away or cashed in, back to the first one. */
 var audit = { person: 0, show: "", oldest: false };
@@ -438,8 +460,9 @@ function form(title, fields, save, remove) {
         return [el("label", { htmlFor: id }, f.label), input];
       }
       input = f.type === "area" ? el("textarea", { id: id, value: f.value }) : el("input", { id: id, type: f.type || "text", value: f.value });
+      if (f.type === "amount") { input.type = "number"; input.step = "any"; input.min = "0"; input.setAttribute("inputmode", "decimal"); }
       if (f.type === "number") { input.step = "0.25"; input.setAttribute("inputmode", "decimal"); }
-      controls[f.key] = function () { return f.type === "number" ? Math.round(parseFloat(input.value) * 4) : input.value; };
+      controls[f.key] = function () { return f.type === "amount" ? (input.value === "" ? null : +input.value) : f.type === "number" ? Math.round(parseFloat(input.value) * 4) : input.value; };
       if (f.type === "number") controls[f.key].check = function () { return Number.isInteger(parseFloat(input.value) * 4); };
     }
     return [el("label", { htmlFor: id }, f.label), input];
@@ -526,7 +549,7 @@ function drawLabels() {
 }
 function editLabel(l) {
   l = l || {};
-  form(l.id ? "Edit label" : "New label", [{ key: "name", label: "Name", value: l.name || "" }, { key: "icon", label: "Emoji", value: l.icon || "" }, { key: "color", label: "Color", type: "color", value: l.color || "#3b78d8" }], saver("label", l.id), remover("label", l.id));
+  form(l.id ? "Edit label" : "New label", [{ key: "name", label: "Name", value: l.name || "" }, { key: "icon", label: "Emoji", value: l.icon || "" }, { key: "color", label: "Color", type: "color", value: l.color || "#3b78d8" }, { key: "banner", label: "Show big on the wall that day, and the evening before", type: "check", value: l.banner }], saver("label", l.id), remover("label", l.id));
 }
 function row(e) {
   return el("button", { className: "ev soon", style: paint(e), onclick: function () { editEvent(e); } }, el("span", { className: "grow" }, named(e), el("span", { className: "t" }, times(e) + (e.place ? " · " + e.place : ""))), going(e));
@@ -648,15 +671,20 @@ function whoPicker(chosen) {
 }
 function editEvent(e) {
   e = e || {};
+  if (e.feed) return viewFeed(e);
   form(e.id ? "Edit event" : "New event", [
     { key: "title", label: "What", value: e.title || "" }, { key: "people", label: "Who (leave empty for everyone)", type: "people", value: e.people || [] },
     { key: "day", label: e.repeat ? "First date" : "Date", type: "date", value: e.day || cursor },
     { key: "start", label: "Starts (leave empty for all day)", type: "time", value: e.start || "" }, { key: "finish", label: "Ends (optional)", type: "time", value: e.finish || "" },
     { key: "place", label: "Where (optional)", value: e.place || "" }, { key: "notes", label: "Notes (optional)", type: "area", value: e.notes || "" },
     { key: "labels", label: "Labels (add your own under Settings)", type: "labels", value: e.labels || [] },
-    { key: "again", type: "again", value: e }, { key: "countdown", label: "Count down the days on the wall and Home", type: "check", value: e.countdown }], function (v) {
+    { key: "again", type: "again", value: e }, { key: "countdown", label: "Count down the days on the wall and Home", type: "check", value: e.countdown },
+    { key: "remind", label: "Remind phones that have alerts turned on", text: true, options: [["", "No reminder"], ["0", "When it starts"], ["10", "10 minutes before"], ["30", "30 minutes before"], ["60", "1 hour before"], ["120", "2 hours before"], ["1440", "The day before"]], value: e.remind == null ? "" : e.remind },
+    { key: "private", label: "Private: only I can see it, and it stays off the wall", type: "check", value: e.private }], function (v) {
+      v.remind = v.remind === "" ? null : +v.remind;
       var again = v.again; delete v.again;
       if (again.repeat === "weekly" && again.days === "0000000") return toast("Pick at least one day.");
+      if (e.foundId) return api("save", Object.assign(v, again, { kind: "event" })).then(function () { return act("found_done", { id: e.foundId }, "Added to the calendar."); }).catch(oops);
       saver("event", e.id)(Object.assign(v, again));
     }, remover("event", e.id));
   if (e.id && e.repeat && e.on) app.append(el("button", { className: "bad", style: { "margin-top": "8px" }, onclick: function () { act("skip_day", { id: e.id, on: e.on }, "Removed from " + shortDay(e.on) + " only."); } }, "Remove just " + shortDay(e.on)));
@@ -696,7 +724,7 @@ function drawQuick() {
       el("button", { type: "submit", className: "main" }, "Add"))));
   title.focus();
 }
-fab.onclick = function () { if (tab === "chores") editTask(); else if (tab === "recipes") editRecipe(); else if ((tab === "stars" || tab === "history") && kids().length) giveStars(tab === "history" ? audit.person : 0); else openQuick(); };
+fab.onclick = function () { if (PLUS[tab]) PLUS[tab](); else if (tab === "chores") editTask(); else if (tab === "recipes") editRecipe(); else if ((tab === "stars" || tab === "history") && kids().length) giveStars(tab === "history" ? audit.person : 0); else openQuick(); };
 quick.onclick = function (e) { if (e.target === quick) closeQuick(); };
 document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !quick.hidden) closeQuick(); });
 
@@ -720,6 +748,7 @@ function taskRow(c) {
   var bell = c.alert ? " · ⏰ " + byTime(c.alert) : "";
   var when = late ? "Was due " + shortDay(c.due) : [slotName(c), repeats(c)].filter(Boolean).join(" · ") + (!c.today && c.kind !== "routine" && c.next ? " · next " + shortDay(c.next) : "");
   when += bell;
+  if (c.pending) when = "Waiting for your OK";
   return el("div", { className: "task" + (c.done && c.today ? " fin" : ""), style: paint({ people: [p.id] }, true) },
     el("button", { className: "body", onclick: function () { editTask(c); } }, el("span", { className: "emo" }, iconOf(c) || "⭐"),
       el("span", { className: "grow" }, el("b", {}, c.title), el("span", { className: "sub" + (late ? " late" : "") }, when), p.kid && c.quarters ? el("span", { className: "sub" }, stars(c.quarters) + (c.quarters <= 4 ? " star" : " stars")) : null), !folk && face(p)),
@@ -761,7 +790,7 @@ function editTask(c) {
   c = c || {};
   var d = { type: c.grabs || (!c.id && folk < 0 && tab === "chores") ? "grabs" : c.kind || "routine", title: c.title || "", icon: c.icon || "", notes: c.notes || "",
     people: c.person ? [c.person] : tab === "chores" && folk > 0 ? [folk] : [], slot: c.slot || "", alert: c.alert || "", every: c.every || 1, start: c.start || S.now.slice(0, 10),
-    each: !c.id || c.days === "1111111", days: c.days || "0111110", repeat: c.repeat || "weekly", stars: String(c.quarters != null ? c.quarters / 4 : .5), when: c.when || "once", team: !!c.team };
+    each: !c.id || c.days === "1111111", days: c.days || "0111110", repeat: c.repeat || "weekly", stars: String(c.quarters != null ? c.quarters / 4 : .5), when: c.when || "once", team: !!c.team, check: !!c.check_it };
   if (d.type === "chore" && !c.id) d.each = false;
   var icons = false, sure = false, y = null;
   editing = true;
@@ -790,7 +819,7 @@ function editTask(c) {
     if (kid && !(Number.isInteger(q) && q >= (d.type === "grabs" ? 1 : 0))) return toast("Use quarter stars, like 0.25, 0.5 or 1.75.");
     var v = d.type === "grabs" ? { kind: "quest", title: d.title, icon: d.icon, stars: q, when: d.when, team: d.team }
       : { kind: "chore", type: d.type, title: d.title, icon: d.icon, notes: d.notes, people: d.people, slot: d.slot, alert: d.alert || null, stars: kid ? q : 0, start: d.start, every: d.every,
-        repeat: d.type === "routine" ? "weekly" : d.repeat, days: d.type === "routine" && d.each ? "1111111" : d.days };
+        check: kid && d.check, repeat: d.type === "routine" ? "weekly" : d.repeat, days: d.type === "routine" && d.each ? "1111111" : d.days };
     if (c.id) v.id = c.id;
     api("save", v).then(function () {
       if (tab !== "chores") { leave(); tab = "chores"; }
@@ -822,6 +851,7 @@ function editTask(c) {
         d.alert && [box("alert", "Not done by", "input", { type: "time" }), el("p", { className: "sub", style: { "margin-top": "6px" } }, "Takes over the whole wall screen until it's done. Parents with phone alerts turned on also get a message.")]],
       grabs && [el("label", {}, "When"), seg("when", [["once", "One time"], ["always", "Every day"], ["random", "Random"]])],
       (grabs || !d.people.length || d.people.some(function (id) { return person(id).kid; })) && box("stars", grabs ? "Bonus stars (0.25, 0.5, 1, 2…)" : "Stars for kids (0.25, 0.5, 1, 2…)", "input", { type: "number", step: "0.25", min: "0", inputMode: "decimal" }),
+      !grabs && (!d.people.length || d.people.some(function (id) { return person(id).kid; })) && el("label", { className: "check" }, el("input", { type: "checkbox", id: "t-check", checked: d.check, onchange: function (e) { d.check = e.target.checked; } }), "A parent checks it before the stars count"),
       grabs && el("label", { className: "check" }, el("input", { type: "checkbox", checked: d.team, onchange: function (e) { d.team = e.target.checked; } }), "Team task: every kid earns the stars"),
       !grabs && box("notes", "Notes (optional)", "textarea", { maxLength: 300 }),
       el("div", { className: "acts" }, el("button", { type: "button", onclick: back }, "Cancel"), el("button", { type: "submit", className: "main" }, c.id ? "Save" : "Add"))),
@@ -856,7 +886,7 @@ function showRecipe(r) {
       return el("label", { className: "check", style: { margin: 0, "font-weight": 500, "font-size": "16px" } }, t, el("span", {}, x));
     }), add),
     lines(r.steps).length > 0 && el("div", { className: "card" }, el("b", {}, "Steps"), lines(r.steps).map(function (x, i) { return el("div", { className: "row", style: { "align-items": "flex-start", "margin-top": "12px" } }, el("b", { className: "num" }, String(i + 1)), el("span", { className: "grow" }, x)); })),
-    r.link && /^https?:/.test(r.link) && el("a", { className: "linkbtn", href: r.link, target: "_blank", rel: "noopener noreferrer" }, "Open the original recipe"),
+    r.link && /^https?:/.test(r.link) && el("a", { className: "linkbtn", href: r.link, target: "_blank", rel: "noopener noreferrer" }, "Open the original recipe"), rateBox(r),
     el("div", { className: "acts" }, el("button", { style: { background: "var(--card)" }, onclick: function () { editRecipe(r); } }, "Edit"), el("button", { className: "main", onclick: back }, "Done")));
   label();
 }
@@ -866,11 +896,12 @@ function editRecipe(r) {
     { key: "minutes", label: "Minutes to make (optional)", type: "count", value: r.minutes || "" }, { key: "serves", label: "Serves (optional)", type: "count", value: r.serves || "" },
     { key: "ingredients", label: "Ingredients, one per line", type: "area", value: r.ingredients || "" }, { key: "steps", label: "Steps, one per line", type: "area", value: r.steps || "" },
     { key: "link", label: "Link to the original (optional)", type: "url", value: r.link || "" }], saver("recipe", r.id), remover("recipe", r.id));
+  if (!r.id && !r.title) app.insertBefore(el("button", { className: "wide", style: { margin: "0 0 12px" }, onclick: recipeLink }, "Get it from a web page"), app.children[1]);
   ["ingredients", "steps"].forEach(function (k) { document.getElementById("f-" + k).style.minHeight = "170px"; });
 }
 function drawShop() {
   var box = el("input", { id: "item", placeholder: "Add an item", maxLength: 80, "aria-label": "Item" });
-  show(el("h1", {}, "Shopping list"),
+  show(el("div", { className: "row", style: { "margin-bottom": "12px" } }, el("h1", { className: "grow", style: { margin: 0 } }, "Shopping list"), el("button", { onclick: function () { scan(function (title) { act("shop_add", { title: title }, "Added " + title + "."); }); } }, "Scan")),
     el("form", { className: "row", style: { "margin-bottom": "14px" }, onsubmit: function (e) { e.preventDefault(); if (box.value.trim()) act("shop_add", { title: box.value }).then(function () { document.getElementById("item").focus(); }); } }, box, el("button", { className: "main", type: "submit" }, "Add")),
     S.shopping.map(function (i) {
       var tick = el("input", { type: "checkbox", id: "i" + i.id, checked: !!i.done, onchange: function () { act("shop_check", { id: i.id, done: tick.checked }); } });
@@ -881,7 +912,7 @@ function drawShop() {
 }
 function drawSettings() {
   var place = S.weather && S.weather.place;
-  show(el("h1", {}, "Settings"),
+  show(el("h1", {}, "Settings"), connections(),
     el("h2", {}, "Weather"), el("p", { className: "sub" }, place ? "Showing " + place + "." : "Pick your town to see the forecast on the wall."), el("button", { style: { "margin-top": "8px" }, onclick: findPlace }, place ? "Change town" : "Pick a town"),
     el("h2", {}, "Live weather"), el("p", { className: "sub" }, "Moving snow, rain, clouds or sun on the wall, to match the weather."), el("button", { style: { "margin-top": "8px" }, "aria-pressed": S.effects, onclick: function () { act("options", { effects: !S.effects }, S.effects ? "Live weather is off." : "Live weather is on."); } }, S.effects ? "Turn off" : "Turn on"),
     el("h2", {}, "Weather backgrounds"), el("p", { className: "sub" }, "Glacier National Park photos behind the wall calendar that change with the weather. " + (!S.backdrop ? "" : S.scenes.length === S.sceneTotal ? "All " + S.sceneTotal + " photos are downloaded." : S.scenes.length + " of " + S.sceneTotal + " photos downloaded so far.")),
@@ -947,7 +978,7 @@ function editPerson(p) {
   p = p || {};
   form(p.id ? "Edit person" : "New person", [{ key: "name", label: "Name", value: p.name || "" }, { key: "color", label: "Color", type: "color", value: p.color || "#0f8f8c" },
     { key: "kid", label: "Has chores and stars", type: "check", value: p.id ? p.kid : true },
-    { key: "pics", label: "Show chores as big pictures on the wall, for kids who can't read yet", type: "check", value: p.pics }], saver("person", p.id), remover("person", p.id));
+    { key: "pics", label: "Show chores as big pictures on the wall, for kids who can't read yet", type: "check", value: p.pics }, { key: "cheer", label: "Celebration emoji, up to three (kids)", value: p.cheer || "" }], saver("person", p.id), remover("person", p.id));
   if (p.id) {
     var file = el("input", { type: "file", accept: "image/*", hidden: true, onchange: function () { if (file.files[0]) addPhoto(p, file.files[0]); } });
     app.append(el("h2", {}, "Picture"), file, el("div", { className: "row" }, face(p), el("button", { onclick: function () { file.click(); } }, p.photo ? "Change picture" : "Add a picture"),
@@ -966,7 +997,7 @@ function alertsFor(p) {
       el("button", { className: "main", onclick: function () { api("alert_test", { person: p.id }).then(function () { toast("Test sent."); }).catch(oops); } }, "Send a test")),
     el("button", { style: { "margin-top": "10px" }, onclick: back }, "Done"));
 }
-window.addEventListener("hashchange", function () { if (location.hash.slice(0, 7) === "#names=" && S && S.parent) { editing = false; draw(); } });
+window.addEventListener("hashchange", function () { if (/^#(names|chore)=/.test(location.hash) && S) { editing = false; draw(); } });
 (function loop() { refresh().catch(oops).then(function () { setTimeout(loop, 5000); }); })();
 </script>
 </body>

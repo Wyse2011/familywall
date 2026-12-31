@@ -37,6 +37,12 @@ A server set to UTC is changed to America/Denver; for another zone, `TIMEZONE=Am
 
 - Weather: Open-Meteo, plus US alerts from the National Weather Service. They receive your town's coordinates.
 - Phone alerts (off by default): ntfy.sh carries the event title and time.
+- Barcodes: the number on the package is looked up at Open Food Facts the first time it's scanned.
+- Frost dates: ten years of nightly lows for your town, from Open-Meteo.
+- Only if you connect them: the calendars you add, the email inbox you add (read-only), and your own Home Assistant.
+
+The email app password and the Home Assistant token are stored in the data file on the server and are never sent to
+the phones or the wall. They're also in the backups, so keep those private.
 
 ## Where things are
 
@@ -63,6 +69,11 @@ The backups are on the same disk, so also copy them to another computer now and 
 The wall downloads 23 photos once and keeps them in `/var/lib/familywall/scenes`. They're by Glacier National Park
 (National Park Service), which publishes them in the public domain. Before they arrive, or without internet, it draws its
 own mountains. The font is Figtree, under the SIL Open Font License (`web/FONT-LICENSE.txt`).
+
+## Other people's work in here
+
+Barcodes are read with [ZXing for JavaScript](https://github.com/zxing-js/library) (`web/zxing.js`, MIT and Apache 2.0) and QR codes
+are drawn with [qrcode-generator](https://github.com/kazuhikoarase/qrcode-generator) (`web/qr.js`, MIT).
 
 ## Emoji on the wall screen
 

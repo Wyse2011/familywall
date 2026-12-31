@@ -8,9 +8,14 @@ import base64
 import calendar
 import argparse
 import datetime as dt
+import email
+import email.policy
 import hashlib
 import hmac
+import html
+import imaplib
 import json
+import math
 import os
 import random
 import re
@@ -20,6 +25,7 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlencode, urlparse
+from zoneinfo import ZoneInfo
 from urllib.request import Request, urlopen
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -30,6 +36,10 @@ PAGES = {
     "/manifest.json": ("manifest.json", "application/manifest+json"),
     "/icon.svg": ("icon.svg", "image/svg+xml"),
     "/font.woff2": ("font.woff2", "font/woff2"),
+    "/phone-more.js": ("phone-more.js", "text/javascript; charset=utf-8"),
+    "/wall-more.js": ("wall-more.js", "text/javascript; charset=utf-8"),
+    "/zxing.js": ("zxing.js", "text/javascript; charset=utf-8"),
+    "/qr.js": ("qr.js", "text/javascript; charset=utf-8"),
 }
 # Wall backgrounds: photos by Glacier National Park (National Park Service), which publishes them in the public domain.
 # id on flickr.com/photos/glaciernps: (the weather it suits, how far up to shift it in percent so the best part shows)
@@ -71,6 +81,25 @@ CREATE TABLE IF NOT EXISTS recipes(id INTEGER PRIMARY KEY, title TEXT NOT NULL, 
   ingredients TEXT, steps TEXT, link TEXT, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS labels(id INTEGER PRIMARY KEY, name TEXT NOT NULL, icon TEXT, color TEXT NOT NULL,
   active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, body TEXT NOT NULL, person INTEGER, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS lists(id INTEGER PRIMARY KEY, name TEXT NOT NULL, icon TEXT, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS items(id INTEGER PRIMARY KEY, list INTEGER NOT NULL, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS meals(day TEXT NOT NULL, slot TEXT NOT NULL, title TEXT NOT NULL, recipe INTEGER, start TEXT,
+  told INTEGER, PRIMARY KEY(day, slot));
+CREATE TABLE IF NOT EXISTS ratings(recipe INTEGER NOT NULL, person INTEGER NOT NULL, score INTEGER NOT NULL, PRIMARY KEY(recipe, person));
+CREATE TABLE IF NOT EXISTS pantry(id INTEGER PRIMARY KEY, title TEXT NOT NULL, spot TEXT NOT NULL, kind TEXT, qty REAL NOT NULL,
+  unit TEXT, low REAL, expires TEXT, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS reminders(id INTEGER PRIMARY KEY, title TEXT NOT NULL, icon TEXT, hours INTEGER, next TEXT, told INTEGER,
+  active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS feeds(id INTEGER PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL, person INTEGER, checked TEXT,
+  error TEXT, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS feed_days(feed INTEGER NOT NULL, day TEXT NOT NULL, title TEXT NOT NULL, start TEXT, finish TEXT,
+  place TEXT, notes TEXT);
+CREATE INDEX IF NOT EXISTS feed_day ON feed_days(day);
+CREATE TABLE IF NOT EXISTS found(id INTEGER PRIMARY KEY, title TEXT NOT NULL, day TEXT NOT NULL, start TEXT, finish TEXT,
+  place TEXT, source TEXT, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS products(code TEXT PRIMARY KEY, title TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS album(id INTEGER PRIMARY KEY, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS timers(id INTEGER PRIMARY KEY, name TEXT NOT NULL, ends REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS shopping(id INTEGER PRIMARY KEY, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
 """
@@ -83,7 +112,10 @@ COLUMNS = [("people", "topic", "TEXT"), ("events", "finish", "TEXT"), ("events",
            ("chores", "icon", "TEXT"), ("chores", "notes", "TEXT"), ("done", "at", "TEXT"), ("people", "pics", "INTEGER"), ("quests", "icon", "TEXT"),
            ("ledger", "kind", "TEXT"), ("done", "shares", "TEXT"), ("events", "labels", "TEXT"), ("events", "countdown", "INTEGER"),
            ("events", "repeat", "TEXT"), ("events", "every", "INTEGER"), ("events", "days", "TEXT"), ("events", "until", "TEXT"),
-           ("events", "skips", "TEXT"), ("chores", "alert", "TEXT"), ("chores", "snooze", "TEXT"), ("chores", "alerted", "TEXT")]
+           ("events", "skips", "TEXT"), ("chores", "alert", "TEXT"), ("chores", "snooze", "TEXT"), ("chores", "alerted", "TEXT"),
+           ("events", "private", "INTEGER"), ("events", "remind", "INTEGER"), ("events", "told", "TEXT"),
+           ("labels", "banner", "INTEGER"), ("chores", "check_it", "INTEGER"), ("done", "pending", "INTEGER"),
+           ("people", "goal", "INTEGER"), ("people", "cheer", "TEXT"), ("people", "track", "TEXT")]
 
 
 def fetch_json(url, body=None):
@@ -312,6 +344,282 @@ def day_of(value):
         raise Bad("That date isn't valid.")
 
 
+def amount(body, key):
+    value = body.get(key)
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 9999:
+        raise Bad("That amount isn't valid.")
+    return round(value, 2)
+
+
+def moment(value):
+    try:
+        return dt.datetime.fromisoformat(value).replace(tzinfo=None, second=0, microsecond=0)
+    except (TypeError, ValueError):
+        raise Bad("Pick a day and time.")
+
+
+def feed_event(row):
+    """An event from a Google, Apple or other calendar. It can be seen here but only changed where it came from."""
+    return {"id": "f%d" % row["n"], "feed": row["feed_name"], "title": row["title"], "day": row["day"], "on": row["day"],
+            "start": row["start"], "finish": row["finish"], "place": row["place"], "notes": row["notes"], "person": row["person"],
+            "people": [row["person"]] if row["person"] else [], "labels": [], "repeat": None, "every": 1, "days": None, "until": None, "skips": None,
+            "countdown": 0, "weekly": 0, "private": None}
+
+
+# -- calendar files (.ics), as shared by Google, Apple, Outlook, schools and teams
+ZONES = {"Mountain Standard Time": "America/Denver", "Pacific Standard Time": "America/Los_Angeles",
+         "Central Standard Time": "America/Chicago", "Eastern Standard Time": "America/New_York"}
+WEEKDAYS = ["MO", "TU", "WE", "TH", "FR", "SA", "SU"]
+
+
+def ics_when(value, params):
+    """Returns the time in the zone it was written in, or a plain date for all-day events."""
+    value = value.strip()
+    if len(value) == 8:
+        return dt.datetime.strptime(value, "%Y%m%d").date()
+    stamp = dt.datetime.strptime(value[:15], "%Y%m%dT%H%M%S")
+    if value.endswith("Z"):
+        return stamp.replace(tzinfo=dt.timezone.utc)
+    zone = params.get("TZID", "").strip('"')
+    try:
+        return stamp.replace(tzinfo=ZoneInfo(ZONES.get(zone, zone))) if zone else stamp
+    except (KeyError, ValueError, OSError):
+        return stamp
+
+
+def ics_events(source):
+    """Reads the events out of a calendar file."""
+    events, now, depth = [], None, 0
+    for line in re.sub(r"\r?\n[ \t]", "", source).splitlines():
+        head, _, value = line.partition(":")
+        while head.count('"') % 2 and ":" in value:  # a colon inside quotes
+            more, _, value = value.partition(":")
+            head += ":" + more
+        parts = re.split(r';(?=(?:[^"]*"[^"]*")*[^"]*$)', head)
+        name, params = parts[0].upper(), dict(p.split("=", 1) for p in parts[1:] if "=" in p)
+        if name == "BEGIN":
+            if value.upper() == "VEVENT":
+                now, depth = {"EXDATE": []}, 0
+            elif now is not None:
+                depth += 1
+        elif name == "END":
+            if value.upper() == "VEVENT" and now is not None:
+                events.append(now)
+                now = None
+            elif depth:
+                depth -= 1
+        elif now is not None and not depth:
+            try:
+                if name in ("DTSTART", "DTEND", "RECURRENCE-ID"):
+                    now[name] = ics_when(value, params)
+                elif name == "EXDATE":
+                    now["EXDATE"] += [ics_when(v, params) for v in value.split(",") if v.strip()]
+                elif name in ("SUMMARY", "LOCATION", "DESCRIPTION", "RRULE", "UID", "STATUS", "DURATION"):
+                    now[name] = re.sub(r"\\([,;\\])", r"\1", re.sub(r"\\[nN]", "\n", value)).strip()
+            except ValueError:
+                pass
+    return [e for e in events if "DTSTART" in e]
+
+
+def rule_days(first, rule, last):
+    """The days a repeating event falls on, from its first day through `last`."""
+    r = dict(p.split("=", 1) for p in rule.upper().split(";") if "=" in p)
+    freq, every, count = r.get("FREQ"), max(1, int(r.get("INTERVAL", 1))), int(r["COUNT"]) if "COUNT" in r else None
+    if "UNTIL" in r:
+        until = ics_when(r["UNTIL"], {})
+        last = min(last, until if not isinstance(until, dt.datetime) else (until.astimezone() if until.tzinfo else until).date())
+    by = [(int(m[1]) if m[1] else 0, WEEKDAYS.index(m[2])) for m in re.finditer(r"([+-]?\d+)?(MO|TU|WE|TH|FR|SA|SU)", r.get("BYDAY", ""))]
+    months = [int(m) for m in r.get("BYMONTH", "").split(",") if m]
+    dates = [int(m) for m in r.get("BYMONTHDAY", "").split(",") if m]
+    monday, day, found = first - dt.timedelta(first.weekday()), first, 0
+
+    def fits(d):
+        size = calendar.monthrange(d.year, d.month)[1]
+        nth = any(w == d.weekday() and (n == 0 or n == (d.day - 1) // 7 + 1 or n == -((size - d.day) // 7 + 1)) for n, w in by)
+        date = d.day in dates or d.day - size - 1 in dates
+        if months and d.month not in months:
+            return False
+        if freq == "DAILY":
+            return (d - first).days % every == 0 and (not by or nth) and (not dates or date)
+        if freq == "WEEKLY":
+            return (d - monday).days // 7 % every == 0 and (nth if by else d.weekday() == first.weekday())
+        if freq == "MONTHLY":
+            return ((d.year - first.year) * 12 + d.month - first.month) % every == 0 and (nth if by else date if dates else d.day == first.day)
+        if freq == "YEARLY":
+            return (d.year - first.year) % every == 0 and (months or d.month == first.month) and (nth if by else date if dates else d.day == first.day)
+        return d == first
+    while day <= last and (count is None or found < count):
+        if fits(day) or day == first:
+            found += 1
+            yield day
+        day += dt.timedelta(1)
+
+
+def ics_days(source, first, last):
+    """Every event in a calendar file as one row per day, in this server's own time zone."""
+    events, out = ics_events(source), []
+    moved = {(e.get("UID"), local_day(e["RECURRENCE-ID"])) for e in events if "RECURRENCE-ID" in e}
+    for e in events:
+        if e.get("STATUS", "").upper() == "CANCELLED":
+            continue
+        start, end = e["DTSTART"], e.get("DTEND")
+        timed = isinstance(start, dt.datetime)
+        length = end - start if end is not None and isinstance(end, dt.datetime) == timed else dt.timedelta(0 if timed else 1)
+        skip = {local_day(x) for x in e["EXDATE"]}
+        begin = start.date() if timed else start
+        for day in rule_days(begin, e["RRULE"], last + dt.timedelta(1)) if "RRULE" in e and "RECURRENCE-ID" not in e else [begin]:
+            if timed:
+                a = dt.datetime.combine(day, start.timetz())
+                b = a + length
+                a, b = [(x.astimezone() if x.tzinfo else x).replace(tzinfo=None) for x in (a, b)]
+            else:
+                a, b = day, day + max(length, dt.timedelta(1)) - dt.timedelta(1)
+            on = a.date() if timed else a
+            if on in skip or ("RECURRENCE-ID" not in e and (e.get("UID"), on) in moved):
+                continue
+            final = min((b - dt.timedelta(minutes=1)).date() if timed and b > a else b.date() if timed else b, on + dt.timedelta(60))
+            each = on
+            while each <= final:
+                if first <= each <= last:
+                    out.append({"day": each.isoformat(), "title": (e.get("SUMMARY") or "Busy")[:120],
+                                "start": a.strftime("%H:%M") if timed and each == on else None,
+                                "finish": b.strftime("%H:%M") if timed and each == on == final and b > a else None,
+                                "place": (e.get("LOCATION") or "")[:120] or None, "notes": (e.get("DESCRIPTION") or "")[:500] or None})
+                each += dt.timedelta(1)
+    return out
+
+
+def local_day(value):
+    if isinstance(value, dt.datetime):
+        return (value.astimezone() if value.tzinfo else value).date()
+    return value
+
+
+# -- events in plain email
+MONTH_WORDS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"]
+
+
+def find_when(words, today):
+    """The first upcoming date in some text, and a start and end time near it. None if there isn't one."""
+    pattern = (r"\b(jan|feb|mar|apr|may|jun|jul|aug|sept?|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?(?:,?\s+(20\d\d))?\b"
+               r"|\b(\d{1,2})/(\d{1,2})(?:/(20\d\d|\d\d))?\b")
+    for m in re.finditer(pattern, words, re.I):
+        month = MONTH_WORDS.index(m[1][:3].lower()) + 1 if m[1] else int(m[4])
+        year = m[3] or m[6]
+        try:
+            day = dt.date((int(year) + (2000 if int(year) < 100 else 0)) if year else today.year, month, int(m[2] or m[5]))
+        except ValueError:
+            continue
+        if not year and day < today:
+            day = day.replace(year=today.year + 1) if (today - day).days > 200 else day
+        if not today <= day <= today + dt.timedelta(400):
+            continue
+        near = words[max(0, m.start() - 60):m.end() + 120]
+        times = [(int(h) % 12 + (12 if half.lower().startswith("p") else 0), int(n or 0)) for h, n, half in
+                 re.findall(r"\b(1[0-2]|0?[1-9])(?::([0-5]\d))?\s*([ap])\.?m\b", near, re.I)]
+        start, finish = ["%02d:%02d" % t for t in times[:1]] or [None], ["%02d:%02d" % t for t in times[1:2]] or [None]
+        return day, start[0], finish[0] if finish[0] and start[0] and finish[0] > start[0] else None
+    return None
+
+
+def read_mail(raw, today):
+    """Events in one email: from an attached invitation if there is one, otherwise from the words."""
+    mail = email.message_from_bytes(raw, policy=email.policy.default)
+    subject, words, out = str(mail.get("Subject") or "Email").strip(), "", []
+    for part in mail.walk():
+        if part.is_multipart():
+            continue
+        kind = part.get_content_type()
+        try:
+            if kind == "text/calendar" or str(part.get_filename() or "").lower().endswith(".ics"):
+                body = part.get_payload(decode=True).decode("utf-8", "replace")
+                out += ics_days(body, today, today + dt.timedelta(400))[:10]
+            elif kind == "text/plain" and not words:
+                words = part.get_content()
+            elif kind == "text/html" and not words:
+                words = html.unescape(re.sub(r"<[^>]+>", " ", re.sub(r"(?is)<(style|script).*?</\1>", " ", part.get_content())))
+        except (LookupError, ValueError, AttributeError):
+            continue
+    if not out:
+        when = find_when(subject + "\n" + words[:20000], today)
+        if when:
+            title = re.sub(r"^((re|fwd?|fw)\s*:\s*)+", "", subject, flags=re.I)
+            out = [{"title": title[:80], "day": when[0].isoformat(), "start": when[1], "finish": when[2], "place": None}]
+    sender = email.utils.parseaddr(str(mail.get("From") or ""))
+    return [dict(e, source=(sender[0] or sender[1])[:60]) for e in out]
+
+
+def miles_between(a, b):
+    lat1, lon1, lat2, lon2 = map(math.radians, a + b)
+    h = math.sin((lat2 - lat1) / 2) ** 2 + math.cos(lat1) * math.cos(lat2) * math.sin((lon2 - lon1) / 2) ** 2
+    return 3958.8 * 2 * math.asin(math.sqrt(h))
+
+
+def frost_dates(days, lows):
+    """Typical last spring and first fall frost: the middle date over the years, from daily low temperatures."""
+    spring, fall = {}, {}
+    for day, low in zip(days, lows):
+        if low is None or low > 32:
+            continue
+        year, rest = day[:4], day[5:]
+        if rest < "07-15":
+            spring[year] = max(rest, spring.get(year, ""))
+        elif year not in fall:
+            fall[year] = rest
+    middle = lambda found: sorted(found)[len(found) // 2] if len(found) >= 3 else None
+    return {"last": middle(spring.values()), "first": middle(fall.values())}
+
+
+BADGES = [("first", "⭐", "First star", "stars", 4), ("ten", "🌟", "10 stars earned", "stars", 40), ("fifty", "💫", "50 stars earned", "stars", 200),
+          ("hundred", "🏆", "100 stars earned", "stars", 400), ("mega", "👑", "250 stars earned", "stars", 1000),
+          ("chores10", "🧹", "10 chores done", "chores", 10), ("chores50", "💪", "50 chores done", "chores", 50),
+          ("chores200", "🦸", "200 chores done", "chores", 200), ("streak3", "🔥", "3 days in a row", "streak", 3),
+          ("streak7", "🚀", "7 days in a row", "streak", 7), ("streak30", "🌈", "30 days in a row", "streak", 30),
+          ("quests5", "🗺️", "5 up for grabs", "quests", 5), ("team", "🤝", "Team player", "team", 3)]
+PRESS = {"light": "toggle", "switch": "toggle", "fan": "toggle", "input_boolean": "toggle", "cover": "toggle", "lock": None,
+         "scene": "turn_on", "script": "turn_on", "media_player": "media_play_pause"}
+
+
+def recipe_in(page):
+    """Finds a schema.org Recipe in a web page."""
+    def plain(value):
+        return re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " ", html.unescape(str(value or ""))))).strip()
+
+    def hunt(node):
+        for item in node if isinstance(node, list) else [node]:
+            if isinstance(item, dict):
+                kind = item.get("@type")
+                if "Recipe" in (kind if isinstance(kind, list) else [kind]):
+                    return item
+                inner = hunt(item.get("@graph") or item.get("mainEntity") or [])
+                if inner:
+                    return inner
+
+    def steps(node):
+        out = []
+        for item in node if isinstance(node, list) else [node]:
+            if isinstance(item, dict):
+                out += steps(item["itemListElement"]) if item.get("itemListElement") else [plain(item.get("text") or item.get("name"))]
+            else:
+                out += [plain(x) for x in re.split(r"\n+|</(?:li|p)>", str(item or ""))]
+        return [x for x in out if x]
+
+    for block in re.findall(r"<script[^>]*application/ld\+json[^>]*>(.*?)</script>", page, re.S | re.I):
+        try:
+            r = hunt(json.loads(block, strict=False))
+        except (ValueError, RecursionError):
+            continue
+        if not r or not plain(r.get("name")):
+            continue
+        took = re.fullmatch(r"P(?:(\d+)D)?T?(?:(\d+)H)?(?:(\d+)M)?.*", str(r.get("totalTime") or r.get("cookTime") or ""))
+        minutes = sum(int(n or 0) * k for n, k in zip(took.groups(), (1440, 60, 1))) if took else 0
+        serves = re.search(r"\d+", str(r.get("recipeYield") or ""))
+        stuff = r.get("recipeIngredient") or r.get("ingredients") or []
+        return {"title": plain(r["name"])[:80], "ingredients": "\n".join(filter(None, map(plain, stuff if isinstance(stuff, list) else [stuff])))[:4000],
+                "steps": "\n".join(steps(r.get("recipeInstructions")))[:8000], "minutes": minutes if 0 < minutes <= 2880 else None,
+                "serves": int(serves[0]) if serves and 0 < int(serves[0]) <= 100 else None}
+
+
 class Store:
     def __init__(self, folder):
         os.makedirs(folder, exist_ok=True)
@@ -330,6 +638,11 @@ class Store:
         self.version, self.release = app_version()
         self.weather = json.loads(self.get("weather") or "null")
         self.weather_failed = False
+        self.net = threading.Event()
+        self.home = {"ok": None, "states": {}}
+        self.badge_memo = {}
+        self.album = os.path.join(folder, "album")
+        os.makedirs(self.album, exist_ok=True)
         self.scenes = os.path.join(folder, "scenes")
         os.makedirs(self.scenes, exist_ok=True)
         self.wake = threading.Event()
@@ -346,6 +659,11 @@ class Store:
                                           ("Appointment", "🩺", "#2a8fa8"), ("Sports", "⚽", "#3f9a4f"), ("Trip", "✈️", "#3b78d8")]:
                     self.db.execute("INSERT INTO labels(name,icon,color) VALUES(?,?,?)", (name, icon, color))
                 self.put("labels", "1")
+        if self.get("schoolLabels") is None:
+            with self.db:
+                for name, icon, color in [("Early dismissal", "🏫", "#d9861a"), ("No school", "🎉", "#7a5bc7")]:
+                    self.db.execute("INSERT INTO labels(name,icon,color,banner) VALUES(?,?,?,1)", (name, icon, color))
+                self.put("schoolLabels", "1")
         with self.db:  # events used to have only a weekly switch
             self.db.execute("UPDATE events SET repeat='weekly', every=1 WHERE weekly=1 AND repeat IS NULL")
         with self.db:  # label the history from before entries had a kind
@@ -438,10 +756,14 @@ class Store:
                             (title, (today + dt.timedelta(offset)).isoformat(), start, person, weekly))
 
     # -- reading
-    def events_between(self, first, last):
+    def events_between(self, first, last, me=None):
+        """Private events only go to the parent they belong to, never to the wall."""
         out = []
-        for ev in self.rows("SELECT * FROM events WHERE day<=? AND (repeat IS NOT NULL OR day>=?)",
-                            last.isoformat(), first.isoformat()):
+        for row in self.rows("SELECT d.rowid AS n,d.*,f.person,f.name AS feed_name FROM feed_days d JOIN feeds f ON f.id=d.feed "
+                             "WHERE f.active=1 AND d.day BETWEEN ? AND ?", first.isoformat(), last.isoformat()):
+            out.append(feed_event(row))
+        for ev in self.rows("SELECT * FROM events WHERE day<=? AND (repeat IS NOT NULL OR day>=?) AND (private IS NULL OR private=?)",
+                            last.isoformat(), first.isoformat(), me or 0):
             self.ready(ev)
             for day in event_days(ev, first):
                 if day > last:
@@ -465,9 +787,10 @@ class Store:
             pass  # only a series that has ended gets here
         return day
 
-    def countdowns(self, today):
+    def countdowns(self, today, me=None):
         out = []
-        for ev in self.rows("SELECT * FROM events WHERE countdown=1 AND (repeat IS NOT NULL OR day>=?)", today.isoformat()):
+        for ev in self.rows("SELECT * FROM events WHERE countdown=1 AND (repeat IS NOT NULL OR day>=?) "
+                            "AND (private IS NULL OR private=?)", today.isoformat(), me or 0):
             day = next(event_days(ev, today), None)
             if day:
                 out.append(dict(self.ready(ev), on=day.isoformat(), left=(day - today).days))
@@ -504,35 +827,39 @@ class Store:
     def task(self, c, today):
         """Adds whether a routine or chore should show today, and whether it's done."""
         due = latest_due(c, today)
-        done = self.one("SELECT at FROM done WHERE chore=? AND day=?", c["id"], due.isoformat()) if due else None
+        done = self.one("SELECT at,pending FROM done WHERE chore=? AND day=?", c["id"], due.isoformat()) if due else None
         now = today.isoformat()
         c["due"] = due and due.isoformat()
         c["done"] = done is not None
+        c["pending"] = bool(done and done["pending"])
         c["today"] = due == today or bool(due and (not done or done["at"] == now))
         c["over"] = c["repeat"] == "once" and c["done"] and not c["today"]
         c["next"] = next_due(c, today)
         return c
 
     def state(self, first, last, parent):
-        now = dt.datetime.now()
+        now, me = dt.datetime.now(), parent["id"] if isinstance(parent, dict) else None
         today = now.date().isoformat()
-        people = self.rows("SELECT id,name,color,kid,COALESCE(pics,0) AS pics,substr(photo,1,8) AS photo,pin IS NOT NULL AS hasPin%s FROM people WHERE active=1 ORDER BY kid DESC,id"
+        people = self.rows("SELECT id,name,color,kid,COALESCE(pics,0) AS pics,goal,cheer,substr(photo,1,8) AS photo,pin IS NOT NULL AS hasPin%s FROM people WHERE active=1 ORDER BY kid DESC,id"
                            % (",topic,seen" if parent else ""))
         for p in people:
             p["balance"] = self.balance(p["id"])
+            p["badges"] = self.badges(p["id"], now.date()) if p["kid"] else []
         chores = [self.task(c, now.date()) for c in self.rows("SELECT * FROM chores WHERE active=1 ORDER BY id")]
         chores = [dict(c, ringing=self.ringing(c, now)) for c in chores if not c["over"]]
         return {"now": now.isoformat(timespec="seconds"), "people": people, "chores": chores,
                 "rewards": self.rows("SELECT id,title,quarters FROM rewards WHERE active=1 ORDER BY quarters"),
                 "requests": self.rows("SELECT * FROM requests WHERE status='pending' ORDER BY id"),
-                "events": self.events_between(first, last),
-                "countdowns": self.countdowns(now.date()),
-                "labels": self.rows("SELECT id,name,icon,color FROM labels WHERE active=1 ORDER BY id"),
+                "events": self.events_between(first, last, me), "countdowns": self.countdowns(now.date(), me),
+                "banners": self.banners(now), **self.extras(now, first, last, parent),
+                "labels": self.rows("SELECT id,name,icon,color,COALESCE(banner,0) AS banner FROM labels WHERE active=1 ORDER BY id"),
                 "quests": self.quests_today(today),
                 "allQuests": self.rows("SELECT id,title,icon,quarters,kind,team FROM quests WHERE active=1 "
                                        "AND NOT (kind='once' AND id IN (SELECT quest FROM quest_log WHERE done=1 AND day<?)) "
                                        "ORDER BY kind,id", today) if parent else [],
-                "recipes": self.rows("SELECT id,title,icon,serves,minutes FROM recipes WHERE active=1 ORDER BY title COLLATE NOCASE"),
+                "recipes": self.rows("SELECT id,title,icon,serves,minutes,(SELECT ROUND(AVG(score),1) FROM ratings WHERE recipe=r.id) AS rating,"
+                                     "(SELECT MAX(day) FROM meals WHERE recipe=r.id AND day<=?) AS last FROM recipes r "
+                                     "WHERE active=1 ORDER BY title COLLATE NOCASE", today),
                 "effects": self.get("effects") != "0", "backdrop": self.get("backdrop") != "0",
                 "scenes": self.scenes_here(), "sceneTotal": len(SCENES),
                 "timers": [{"id": t["id"], "name": t["name"], "left": round(t["ends"] - time.time(), 1)}
@@ -628,10 +955,12 @@ class Store:
         today = chore["due"]
         # Only kids earn stars.
         worth = chore["quarters"] if self.person(chore["person"])["kid"] else 0
-        was = self.one("SELECT quarters,shares FROM done WHERE chore=? AND day=?", chore["id"], today)
+        was = self.one("SELECT quarters,shares,pending FROM done WHERE chore=? AND day=?", chore["id"], today)
         split = self.kids_in(body, 2) if want and "people" in body else None
         if was and (split or not want):
             shares = json.loads(was["shares"]) if was["shares"] else [[chore["person"], was["quarters"]]]
+            if was["pending"]:
+                shares = []  # nothing was paid out yet
             if any(self.balance(p) < n for p, n in shares):
                 raise Bad("Those stars have already been spent.")
             self.db.execute("DELETE FROM done WHERE chore=? AND day=?", (chore["id"], today))
@@ -641,12 +970,35 @@ class Store:
             was = None
         if want and not was:
             shares = [[p, share_of(worth, len(split))] for p in split] if split else [[chore["person"], worth]]
-            self.db.execute("INSERT INTO done(chore,day,quarters,at,shares) VALUES(?,?,?,?,?)",
-                            (chore["id"], today, worth, now.isoformat(), json.dumps(shares) if split else None))
-            for person, share in shares:
+            wait = bool(worth and chore["check_it"] and not self.me)
+            self.db.execute("INSERT INTO done(chore,day,quarters,at,shares,pending) VALUES(?,?,?,?,?,?)",
+                            (chore["id"], today, worth, now.isoformat(), json.dumps(shares) if split else None, int(wait)))
+            if worth and not self.me and (wait or self.get("tellDone") == "1"):
+                self.tell_parents("Ready to check" if wait else "Chore done",
+                                  "%s: %s" % (self.person(chore["person"])["name"], chore["title"]))
+            for person, share in [] if wait else shares:
                 if share:
                     self.log(person, share, chore["title"] + (" (together)" if split else ""), "task")
         return {}
+
+    def do_check(self, body):
+        """A parent says yes or not yet to a chore that needs checking."""
+        chore, day = whole(body, "chore", 1, 2 ** 53), day_of(body.get("day")).isoformat()
+        row = self.one("SELECT d.*,c.title,c.person FROM done d JOIN chores c ON c.id=d.chore WHERE d.chore=? AND d.day=? AND d.pending=1",
+                       chore, day)
+        if not row:
+            raise Bad("That one was already handled.")
+        if body.get("ok") is True:
+            self.db.execute("UPDATE done SET pending=0 WHERE chore=? AND day=?", (chore, day))
+            for person, share in json.loads(row["shares"]) if row["shares"] else [[row["person"], row["quarters"]]]:
+                self.log(person, share, row["title"], "task")
+        else:
+            self.db.execute("DELETE FROM done WHERE chore=? AND day=?", (chore, day))
+        return {}
+
+    def tell_parents(self, title, message):
+        for p in self.rows("SELECT topic FROM people WHERE active=1 AND kid=0 AND topic IS NOT NULL"):
+            self.alert(p["topic"], title, message)
 
     def do_request(self, body):
         person = self.person(body.get("person"), kid=True)
@@ -762,7 +1114,8 @@ class Store:
             try:
                 with self.lock, self.db:
                     self.send_alerts(dt.datetime.now())
-            except sqlite3.Error as err:
+                    self.send_reminders(dt.datetime.now())
+            except (sqlite3.Error, ValueError, KeyError, TypeError) as err:
                 print("Chore alerts failed:", err, flush=True)
             time.sleep(20)
 
@@ -776,8 +1129,12 @@ class Store:
         people = {r["id"]: r["name"] for r in self.rows("SELECT id,name FROM people WHERE active=1")}
         labels = {r["id"]: r["name"] for r in self.rows("SELECT id,name FROM labels WHERE active=1")}
         found = []
-        for ev in self.rows("SELECT * FROM events"):
-            self.ready(ev)
+        mine = self.me["id"] if self.me else 0
+        rows = self.rows("SELECT * FROM events WHERE private IS NULL OR private=?", mine) + [feed_event(r) for r in self.rows(
+            "SELECT d.rowid AS n,d.*,f.person,f.name AS feed_name FROM feed_days d JOIN feeds f ON f.id=d.feed WHERE f.active=1")]
+        for ev in rows:
+            if not ev.get("feed"):
+                self.ready(ev)
             if label and label not in ev["labels"]:
                 continue
             about = " ".join([ev["title"], ev["place"] or "", ev["notes"] or ""] + [people.get(p, "") for p in ev["people"]]
@@ -816,10 +1173,570 @@ class Store:
         with self.lock:
             return self.get(key)
 
+    # -- everything the extra screens need
+    def extras(self, now, first, last, parent):
+        soon = (now.date() + dt.timedelta(3)).isoformat()
+        out = {"notes": self.rows("SELECT * FROM notes ORDER BY id DESC LIMIT 40"),
+               "lists": self.rows("SELECT id,name,icon FROM lists WHERE active=1 ORDER BY id"),
+               "meals": self.rows("SELECT day,slot,title,recipe,start FROM meals WHERE day BETWEEN ? AND ? ORDER BY day,slot",
+                                  first.isoformat(), last.isoformat()),
+               "pantry": self.rows("SELECT id,title,spot,kind AS \"group\",qty,unit,low,expires,(expires IS NOT NULL AND expires<=?) AS soon,"
+                                   "(low IS NOT NULL AND qty<=low) AS short FROM pantry WHERE active=1 ORDER BY spot,title COLLATE NOCASE", soon),
+               "reminders": [dict(r, due=r["next"] <= now.isoformat(timespec="minutes")) for r in
+                             self.rows("SELECT id,title,icon,hours,next FROM reminders WHERE active=1 ORDER BY next")],
+               "album": [r["id"] for r in self.rows("SELECT id FROM album ORDER BY id")],
+               "slideMinutes": int(self.get("slideMinutes") or 10), "waterLow": self.number("waterLow"), "tellDone": self.get("tellDone") == "1",
+               "frost": json.loads(self.get("frost") or "{}").get("dates"), "water": self.water_check(now),
+               "home": self.home_now(), "away": self.away_now()}
+        items = self.rows("SELECT id,list,title,done FROM items ORDER BY id")
+        for entry in out["lists"]:
+            entry["items"] = [i for i in items if i["list"] == entry["id"]]
+        if parent:
+            out.update(checks=self.rows("SELECT d.chore,d.day,d.quarters,c.title,c.icon,c.person FROM done d JOIN chores c ON c.id=d.chore "
+                                        "WHERE d.pending=1 ORDER BY d.day"),
+                       feeds=self.rows("SELECT f.id,f.name,f.url,f.person,f.checked,f.error,(SELECT COUNT(*) FROM feed_days WHERE feed=f.id) AS n "
+                                       "FROM feeds f WHERE active=1 ORDER BY id"),
+                       found=self.rows("SELECT * FROM found ORDER BY day LIMIT 50"), mail=self.mail_now(), calendarKey=self.calendar_key(),
+                       homeUrl=self.get("homeUrl") or "", tracking=self.tracking(), homeSet=self.get("homeSpot") is not None)
+        return out
+
+    def number(self, key):
+        value = self.get(key)
+        return int(value) if value else None
+
+    def banners(self, now):
+        """Early dismissal and the like: shown big on the day, and from 4pm the day before."""
+        flags = {r["id"] for r in self.rows("SELECT id FROM labels WHERE active=1 AND banner=1")}
+        last = now.date() + dt.timedelta(1 if now.hour >= 16 else 0)
+        return [e for e in self.events_between(now.date(), last) if flags & set(e["labels"])] if flags else []
+
+    def badges(self, person, today):
+        """Worked out from the history, so they're always right. Remembered until something changes."""
+        key = (self.one("SELECT MAX(id) n FROM ledger WHERE person=?", person)["n"], today)
+        if self.badge_memo.get(person, (None,))[0] != key:
+            c = lambda sql, *a: self.one(sql, person, *a)["n"] or 0
+            days = [r["d"] for r in self.rows("SELECT DISTINCT substr(at,1,10) d FROM ledger WHERE person=? AND kind IN ('task','bonus') "
+                                              "ORDER BY d", person)]
+            best = run = 0
+            for n, day in enumerate(days):
+                run = run + 1 if n and (dt.date.fromisoformat(day) - dt.date.fromisoformat(days[n - 1])).days == 1 else 1
+                best = max(best, run)
+            have = {"stars": c("SELECT SUM(quarters) n FROM ledger WHERE person=? AND kind IN ('task','bonus','undo')"), "streak": best,
+                    "chores": c("SELECT SUM(CASE kind WHEN 'task' THEN 1 WHEN 'undo' THEN -1 ELSE 0 END) n FROM ledger WHERE person=?"),
+                    "quests": c("SELECT COUNT(*) n FROM ledger WHERE person=? AND kind='bonus'"),
+                    "team": c("SELECT COUNT(*) n FROM ledger WHERE person=? AND (reason LIKE 'Team quest: %' OR reason LIKE '% (together)') AND kind<>'undo'")}
+            self.badge_memo[person] = (key, [{"id": b[0], "icon": b[1], "name": b[2], "got": have[b[3]] >= b[4],
+                                              "part": max(0, min(1, round(have[b[3]] / b[4], 2)))} for b in BADGES])
+        return self.badge_memo[person][1]
+
+    def do_goal(self, body):
+        person = self.person(body.get("person"), kid=True)
+        reward = body.get("reward")
+        if reward is not None and not self.one("SELECT 1 x FROM rewards WHERE id=? AND active=1", reward):
+            raise Bad("That reward is no longer on the list.")
+        self.db.execute("UPDATE people SET goal=? WHERE id=?", (reward, person["id"]))
+        return {}
+
+    # -- message board and lists
+    def do_note_add(self, body):
+        if self.one("SELECT COUNT(*) n FROM notes")["n"] >= 40:
+            raise Bad("The board is full. Take an old note down first.")
+        author = self.me["id"] if self.me else self.person(body["person"])["id"] if body.get("person") else None
+        words = text(body, "text", 300)
+        self.db.execute("INSERT INTO notes(body,person,at) VALUES(?,?,?)", (words, author, dt.datetime.now().isoformat(" ", "minutes")))
+        name = self.person(author)["name"] if author else "The family wall"
+        for p in self.rows("SELECT id,topic FROM people WHERE active=1 AND topic IS NOT NULL"):
+            if p["id"] != author:
+                self.alert(p["topic"], "Note from " + name, words)
+        return {}
+
+    def do_note_delete(self, body):
+        self.db.execute("DELETE FROM notes WHERE id=?", (whole(body, "id", 1, 2 ** 53),))
+        return {}
+
+    def do_item_add(self, body):
+        entry = self.one("SELECT id FROM lists WHERE id=? AND active=1", body.get("list"))
+        titles = body.get("titles")
+        if not entry or not isinstance(titles, list) or not 0 < len(titles) <= 60:
+            raise Bad("Nothing to add.")
+        if self.one("SELECT COUNT(*) n FROM items WHERE list=?", entry["id"])["n"] > 240:
+            raise Bad("That list is full.")
+        for title in titles:
+            self.db.execute("INSERT INTO items(list,title) VALUES(?,?)", (entry["id"], text({"t": title}, "t")))
+        return {}
+
+    def do_item_check(self, body):
+        self.db.execute("UPDATE items SET done=? WHERE id=?", (int(body.get("done") is True), whole(body, "id", 1, 2 ** 53)))
+        return {}
+
+    def do_item_delete(self, body):
+        self.db.execute("DELETE FROM items WHERE id=?", (whole(body, "id", 1, 2 ** 53),))
+        return {}
+
+    def do_items_reset(self, body):
+        self.db.execute("UPDATE items SET done=0 WHERE list=?", (whole(body, "list", 1, 2 ** 53),))
+        return {}
+
+    # -- meals and pantry
+    def do_meal_set(self, body):
+        day, slot = day_of(body.get("day")).isoformat(), body.get("slot", "dinner")
+        if slot not in ("breakfast", "lunch", "dinner"):
+            raise Bad("Pick breakfast, lunch or dinner.")
+        self.db.execute("DELETE FROM meals WHERE day=? AND slot=?", (day, slot))
+        recipe = self.one("SELECT id,title FROM recipes WHERE id=? AND active=1", body["recipe"]) if body.get("recipe") else None
+        title = extra(body, "title", 80) or (recipe and recipe["title"])
+        if title:
+            self.db.execute("INSERT INTO meals(day,slot,title,recipe,start,told) VALUES(?,?,?,?,?,0)",
+                            (day, slot, title, recipe and recipe["id"], clock_of(body, "start")))
+        return {}
+
+    def do_meals_shop(self, body):
+        """Puts the ingredients for every planned recipe on the shopping list, leaving out what the pantry has."""
+        first = day_of(body.get("from"))
+        have = [r["title"].lower() for r in self.rows("SELECT title FROM pantry WHERE active=1 AND qty>0")]
+        items = []
+        for r in self.rows("SELECT ingredients FROM recipes WHERE id IN (SELECT recipe FROM meals WHERE day BETWEEN ? AND ?)",
+                           first.isoformat(), (first + dt.timedelta(6)).isoformat()):
+            items += [x.strip() for x in (r["ingredients"] or "").split("\n") if x.strip()]
+        items = [i for i in items if not any(re.search(r"\b%s\b" % re.escape(h), i.lower()) for h in have)]
+        if not items:
+            return {"added": 0}
+        return self.do_shop_many({"items": items[:100]})
+
+    def do_rate(self, body):
+        recipe = self.one("SELECT id FROM recipes WHERE id=? AND active=1", body.get("recipe"))
+        if not recipe:
+            raise Bad("That recipe was removed.")
+        self.db.execute("INSERT OR REPLACE INTO ratings VALUES(?,?,?)",
+                        (recipe["id"], self.person(body.get("person"))["id"], whole(body, "score", 1, 10)))
+        return {}
+
+    def do_pantry_use(self, body):
+        item = self.one("SELECT * FROM pantry WHERE id=? AND active=1", body.get("id"))
+        if not item:
+            raise Bad("That's no longer in the pantry list.")
+        qty = amount(body, "qty")
+        self.db.execute("UPDATE pantry SET qty=?, active=? WHERE id=?", (qty, int(qty > 0 or item["low"] is not None), item["id"]))
+        if item["low"] is not None and qty <= item["low"] < item["qty"]:  # just ran low
+            return dict(self.do_shop_many({"items": [item["title"]]}), low=True)
+        return {}
+
+    def net_barcode(self, body):
+        """Names a barcode: from what this family has scanned before, otherwise from the free Open Food Facts database."""
+        code = body.get("code")
+        if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6,14}", code):
+            raise Bad("That barcode couldn't be read. Try again a little closer.")
+        with self.lock:
+            known = self.one("SELECT title FROM products WHERE code=?", code)
+        if known:
+            return {"title": known["title"]}
+        try:
+            item = fetch_json("https://world.openfoodfacts.org/api/v2/product/%s.json?fields=product_name,brands,quantity" % code).get("product") or {}
+            name = " ".join(x for x in ((item.get("brands") or "").split(",")[0], item.get("product_name")) if x)
+            return {"title": name[:80]}
+        except (OSError, ValueError, AttributeError):
+            return {"title": ""}
+
+    def do_barcode_name(self, body):
+        code = body.get("code")
+        if not isinstance(code, str) or not re.fullmatch(r"[0-9]{6,14}", code):
+            raise Bad("That barcode isn't valid.")
+        self.db.execute("INSERT OR REPLACE INTO products VALUES(?,?)", (code, text(body, "title")))
+        return {}
+
+    def net_recipe_link(self, body):
+        """Reads the recipe details most cooking sites include for search engines."""
+        url = text(body, "url", 500)
+        if not re.match(r"https?://", url):
+            raise Bad("Paste the whole address, starting with https://")
+        try:
+            page = fetch_raw(url, 4000000).decode("utf-8", "replace")
+        except (OSError, ValueError):
+            raise Bad("That page couldn't be opened. Some sites block this. You can still type the recipe in.", 502)
+        found = recipe_in(page)
+        if not found:
+            raise Bad("There's no recipe this app can read on that page. You can still type it in.")
+        return {"recipe": dict(found, link=url)}
+
+    # -- reminders
+    def do_reminder_done(self, body):
+        r = self.one("SELECT * FROM reminders WHERE id=? AND active=1", body.get("id"))
+        if not r:
+            raise Bad("That reminder was removed.")
+        if r["hours"]:
+            following = dt.datetime.now() + dt.timedelta(hours=r["hours"])
+            self.db.execute("UPDATE reminders SET next=?, told=0 WHERE id=?", (following.isoformat(timespec="minutes"), r["id"]))
+        else:
+            self.db.execute("UPDATE reminders SET active=0 WHERE id=?", (r["id"],))
+        return {}
+
+    def do_reminder_later(self, body):
+        later = dt.datetime.now() + dt.timedelta(minutes=whole(body, "minutes", 1, 1440))
+        self.db.execute("UPDATE reminders SET next=?, told=0 WHERE id=?", (later.isoformat(timespec="minutes"), whole(body, "id", 1, 2 ** 53)))
+        return {}
+
+    def water_check(self, now):
+        """The coldest hour in the next 18, when it's at or below the livestock water setting."""
+        limit = self.number("waterLow")
+        if limit is None or not self.weather:
+            return None
+        first, last = [t.isoformat(timespec="minutes") for t in (now - dt.timedelta(hours=1), now + dt.timedelta(hours=18))]
+        temps = [h["temp"] for h in self.weather["hours"] if first <= h["t"] <= last]
+        return round(min(temps)) if temps and min(temps) <= limit else None
+
+    def once_today(self, key, today):
+        if self.get("told:" + key) == today:
+            return False
+        self.put("told:" + key, today)
+        return True
+
+    def send_reminders(self, now):
+        stamp, today = now.isoformat(timespec="minutes"), now.date().isoformat()
+        for r in self.rows("SELECT * FROM reminders WHERE active=1 AND COALESCE(told,0)=0 AND next<=?", stamp):
+            self.db.execute("UPDATE reminders SET told=1 WHERE id=?", (r["id"],))
+            self.tell_parents("Reminder", r["title"])
+        for m in self.rows("SELECT * FROM meals WHERE day=? AND start IS NOT NULL AND COALESCE(told,0)=0 AND start<=?", today, stamp[11:]):
+            self.db.execute("UPDATE meals SET told=1 WHERE day=? AND slot=?", (m["day"], m["slot"]))
+            self.tell_parents("Time to start " + m["slot"], m["title"])
+        for ev in self.rows("SELECT * FROM events WHERE remind IS NOT NULL"):
+            day = next(event_days(ev, now.date()), None)
+            for on in [day] if day else []:
+                at = dt.datetime.combine(on, dt.time.fromisoformat(ev["start"] or "08:00"))
+                if at - dt.timedelta(minutes=ev["remind"]) <= now <= at and ev["told"] != on.isoformat():
+                    self.db.execute("UPDATE events SET told=? WHERE id=?", (on.isoformat(), ev["id"]))
+                    who = [ev["private"]] if ev["private"] else people_of(ev)
+                    left = round((at - now).total_seconds() / 60)
+                    soon = "now" if left < 1 else "in %d minutes" % left if left < 90 else "in %d hours" % round(left / 60) if left < 1440 else "tomorrow"
+                    for p in self.rows("SELECT id,topic FROM people WHERE active=1 AND topic IS NOT NULL AND kid=0 OR id IN (%s) AND topic IS NOT NULL"
+                                       % ",".join(map(str, who or [0]))):
+                        if not who or p["id"] in who or not any(self.one("SELECT 1 x FROM people WHERE id=? AND topic IS NOT NULL", w) for w in who):
+                            self.alert(p["topic"], ev["title"], "Starts " + soon + (" at " + ev["place"] if ev["place"] else ""))
+        cold = self.water_check(now)
+        if cold is not None and now.hour in (6, 7, 8, 16, 17, 18, 19) and self.once_today("water" + ("am" if now.hour < 12 else "pm"), today):
+            self.tell_parents("Check the livestock water", "It will get down to %d degrees." % cold)
+        if now.hour == 9 and self.once_today("pantry", today):
+            soon = [r["title"] for r in self.rows("SELECT title FROM pantry WHERE active=1 AND qty>0 AND expires IS NOT NULL AND expires<=?",
+                                                  (now.date() + dt.timedelta(1)).isoformat())]
+            if soon:
+                self.tell_parents("Use these up", ", ".join(soon[:12]))
+
+    def check_frost(self, place):
+        saved = json.loads(self.get_safe("frost") or "{}")
+        now = dt.date.today()
+        if saved.get("place") == place and saved.get("month") == now.isoformat()[:7]:
+            return
+        raw = fetch_json("https://archive-api.open-meteo.com/v1/archive?" + urlencode({
+            "latitude": place["lat"], "longitude": place["lon"], "start_date": "%d-01-01" % (now.year - 10), "end_date": "%d-12-31" % (now.year - 1),
+            "daily": "temperature_2m_min", "temperature_unit": "fahrenheit", "timezone": "auto"}))
+        dates = frost_dates(raw["daily"]["time"], raw["daily"]["temperature_2m_min"])
+        with self.lock, self.db:
+            self.put("frost", json.dumps({"place": place, "month": now.isoformat()[:7], "dates": dates}))
+
+    # -- family photos for the slideshow
+    def do_album_add(self, body):
+        try:
+            raw = base64.b64decode(body.get("data"), validate=True)
+        except (TypeError, ValueError):
+            raw = b""
+        if not raw.startswith(b"\xff\xd8\xff"):
+            raise Bad("That picture couldn't be read.")
+        if self.one("SELECT COUNT(*) n FROM album")["n"] >= 500:
+            raise Bad("That's 500 photos. Remove some first.")
+        photo = self.db.execute("INSERT INTO album(at) VALUES(?)", (dt.datetime.now().isoformat(" ", "seconds"),)).lastrowid
+        with open(os.path.join(self.album, "%d.jpg" % photo), "wb") as f:
+            f.write(raw)
+        return {}
+
+    def do_album_delete(self, body):
+        photo = whole(body, "id", 1, 2 ** 40)
+        self.db.execute("DELETE FROM album WHERE id=?", (photo,))
+        try:
+            os.remove(os.path.join(self.album, "%d.jpg" % photo))
+        except OSError:
+            pass
+        return {}
+
+    # -- other calendars
+    def calendar_key(self):
+        key = self.get("calendarKey")
+        if not key:
+            key = secrets.token_urlsafe(24)
+            with self.db:
+                self.put("calendarKey", key)
+        return key
+
+    def calendar_file(self, key):
+        """This calendar for a phone's own calendar app to subscribe to. Private events stay out."""
+        if not hmac.compare_digest(key, self.get("calendarKey") or ""):
+            return None
+        clean = lambda s: re.sub(r"([,;\\])", r"\\\1", s).replace("\n", "\\n")
+        out, today = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Family Wall//EN", "X-WR-CALNAME:" + clean(self.get("familyName") or "Family Wall")], dt.date.today()
+        for e in self.events_between(today - dt.timedelta(30), today + dt.timedelta(365)):
+            if e.get("feed"):
+                continue
+            day = e["on"].replace("-", "")
+            out += ["BEGIN:VEVENT", "UID:%s-%s@familywall" % (e["id"], day), "DTSTAMP:%sT000000Z" % day, "SUMMARY:" + clean(e["title"])]
+            if e["start"]:
+                out += ["DTSTART:%sT%s00" % (day, e["start"].replace(":", ""))] + (["DTEND:%sT%s00" % (day, e["finish"].replace(":", ""))] if e["finish"] else [])
+            else:
+                out += ["DTSTART;VALUE=DATE:" + day]
+            out += ["LOCATION:" + clean(e["place"])] if e["place"] else []
+            out += ["END:VEVENT"]
+        return "\r\n".join(out + ["END:VCALENDAR", ""]).encode()
+
+    def refresh_feeds(self):
+        today = dt.date.today()
+        with self.lock:
+            feeds = self.rows("SELECT * FROM feeds WHERE active=1")
+        for f in feeds:
+            days, error = None, None
+            try:
+                source = fetch_raw(f["url"], 8000000).decode("utf-8", "replace")
+                if "BEGIN:VCALENDAR" not in source:
+                    raise ValueError("That address isn't a calendar.")
+                days = ics_days(source, today - dt.timedelta(60), today + dt.timedelta(400))
+            except (OSError, ValueError, KeyError, TypeError, OverflowError) as err:
+                error = str(err)[:160] or "It couldn't be read."
+            with self.lock, self.db:
+                if days is not None:
+                    self.db.execute("DELETE FROM feed_days WHERE feed=?", (f["id"],))
+                    self.db.executemany("INSERT INTO feed_days(feed,day,title,start,finish,place,notes) VALUES(?,?,?,?,?,?,?)",
+                                        [(f["id"], d["day"], d["title"], d["start"], d["finish"], d["place"], d["notes"]) for d in days[:8000]])
+                self.db.execute("UPDATE feeds SET checked=?, error=? WHERE id=?", (dt.datetime.now().isoformat(" ", "minutes"), error, f["id"]))
+
+    # -- events found in email. Nothing is added until a parent says so.
+    def mail_now(self):
+        saved = json.loads(self.get("mail") or "{}")
+        return {"user": saved.get("user", ""), "host": saved.get("host", ""), "on": bool(saved), "checked": self.get("mailChecked"), "error": self.get("mailError")}
+
+    def do_mail_set(self, body):
+        if not body.get("user"):
+            for key in ("mail", "mailChecked", "mailError", "mailLast"):
+                self.db.execute("DELETE FROM settings WHERE key=?", (key,))
+            return {}
+        host = text(body, "host", 120)
+        if not re.fullmatch(r"[A-Za-z0-9.-]+", host):
+            raise Bad("That mail server name isn't valid.")
+        saved = json.loads(self.get("mail") or "{}")
+        password = extra(body, "password", 200) or saved.get("password")
+        if not password:
+            raise Bad("Enter the app password.")
+        self.put("mail", json.dumps({"user": text(body, "user", 120), "host": host, "password": password}))
+        self.db.execute("DELETE FROM settings WHERE key IN ('mailError','mailLast')")
+        self.net.set()
+        return {}
+
+    def do_found_done(self, body):
+        self.db.execute("DELETE FROM found WHERE id=?", (whole(body, "id", 1, 2 ** 53),))
+        return {}
+
+    def refresh_mail(self):
+        saved = json.loads(self.get_safe("mail") or "{}")
+        if not saved:
+            return
+        last, error, found, newest = int(self.get_safe("mailLast") or 0), "", [], 0
+        try:
+            box = imaplib.IMAP4_SSL(saved["host"], timeout=30)
+            try:
+                box.login(saved["user"], saved["password"])
+                box.select("INBOX", readonly=True)
+                since = (dt.date.today() - dt.timedelta(7)).strftime("%d-%b-%Y")
+                ids = [int(n) for n in (box.uid("search", None, "SINCE", since)[1][0] or b"").split()]
+                newest = max(ids + [last])
+                for uid in [n for n in ids if n > last][-40:]:
+                    data = box.uid("fetch", str(uid), "(BODY.PEEK[]<0.3000000>)")[1]
+                    if data and isinstance(data[0], tuple):
+                        found += read_mail(data[0][1], dt.date.today())
+            finally:
+                box.logout()
+        except (OSError, imaplib.IMAP4.error, ValueError, IndexError) as err:
+            error = "Couldn't sign in or read the inbox. (%s)" % str(err)[:120]
+        with self.lock, self.db:
+            if self.get("mail") != json.dumps(saved):
+                return
+            for e in found:
+                if not self.one("SELECT 1 x FROM found WHERE title=? AND day=?", e["title"], e["day"]) \
+                        and not self.one("SELECT 1 x FROM events WHERE title=? AND day=?", e["title"], e["day"]):
+                    self.db.execute("INSERT INTO found(title,day,start,finish,place,source,at) VALUES(?,?,?,?,?,?,?)",
+                                    (e["title"], e["day"], e["start"], e["finish"], e.get("place"), e["source"], dt.datetime.now().isoformat(" ", "minutes")))
+                    self.tell_parents("Found in email", "%s on %s. Open Family Wall to add it." % (e["title"], e["day"]))
+            self.put("mailChecked", dt.datetime.now().isoformat(" ", "minutes"))
+            self.put("mailError", error)
+            if newest:
+                self.put("mailLast", str(newest))
+
+    # -- smart home, through Home Assistant
+    def home_items(self):
+        return json.loads(self.get("homeItems") or "[]")
+
+    def home_now(self):
+        if not self.get("homeUrl"):
+            return None
+        out = []
+        for item in self.home_items():
+            now = self.home["states"].get(item["id"]) or {}
+            value = now.get("state", "unavailable")
+            try:
+                number = float(value)
+                off = (item.get("low") is not None and number < item["low"]) or (item.get("high") is not None and number > item["high"])
+            except ValueError:
+                off = False
+            domain = item["id"].split(".")[0]
+            out.append(dict(item, state=value, unit=now.get("unit"), domain=domain, wrong=off, press=bool(PRESS.get(domain))))
+        return {"ok": self.home["ok"], "items": out}
+
+    def do_home_set(self, body):
+        url, token = extra(body, "url", 200), extra(body, "token", 500)
+        if not url:
+            for key in ("homeUrl", "homeToken", "homeItems"):
+                self.db.execute("DELETE FROM settings WHERE key=?", (key,))
+            return {}
+        if not re.fullmatch(r"https?://[A-Za-z0-9.\-]+(:\d{1,5})?/?", url):
+            raise Bad("The address should look like http://10.0.0.80:8123")
+        self.put("homeUrl", url.rstrip("/"))
+        if token:
+            self.put("homeToken", token)
+        elif not self.get("homeToken"):
+            raise Bad("Paste the access token too.")
+        self.net.set()
+        return {}
+
+    def ask_home(self, path, body=None):
+        with self.lock:
+            url, token = self.get("homeUrl"), self.get("homeToken")
+        if not url:
+            raise ValueError("not set up")
+        data = json.dumps(body).encode() if body is not None else None
+        with urlopen(Request(url + path, data, {"Authorization": "Bearer " + token, "Content-Type": "application/json"}), timeout=10) as res:
+            return json.loads(res.read(8000000) or b"[]")
+
+    def net_home_list(self, body):
+        try:
+            states = self.ask_home("/api/states")
+        except (OSError, ValueError) as err:
+            raise Bad("Couldn't reach Home Assistant. Check the address and token. (%s)" % str(err)[:80], 502)
+        keep = set(PRESS) | {"sensor", "binary_sensor", "climate", "person"}
+        return {"items": [{"id": s["entity_id"], "name": s.get("attributes", {}).get("friendly_name") or s["entity_id"],
+                           "state": str(s["state"])[:30] + (" " + s["attributes"]["unit_of_measurement"] if s.get("attributes", {}).get("unit_of_measurement") else "")}
+                          for s in states if s["entity_id"].split(".")[0] in keep][:1500]}
+
+    def do_home_items(self, body):
+        items = body.get("items")
+        if not isinstance(items, list) or len(items) > 40:
+            raise Bad("Pick up to 40.")
+        clean = []
+        for i in items:
+            if not isinstance(i, dict) or not re.fullmatch(r"[a-z_]+\.[a-z0-9_]+", str(i.get("id"))):
+                raise Bad("That device isn't valid.")
+            limits = {k: i[k] for k in ("low", "high") if isinstance(i.get(k), (int, float)) and not isinstance(i.get(k), bool)}
+            clean.append(dict(limits, id=i["id"], name=text(i, "name", 40)))
+        self.put("homeItems", json.dumps(clean))
+        self.net.set()
+        return {}
+
+    def may_press(self, body, me):
+        domain = str(body.get("id")).split(".")[0]
+        if not any(i["id"] == body.get("id") for i in self.home_items()) or not PRESS.get(domain):
+            raise Bad("That device isn't on the list.")
+        if domain == "cover" and not me:
+            raise Bad("Doors can only be moved from a parent's phone.", 403)
+
+    def net_home_press(self, body):
+        domain = body["id"].split(".")[0]
+        try:
+            self.ask_home("/api/services/%s/%s" % (domain, PRESS[domain]), {"entity_id": body["id"]})
+            time.sleep(.6)
+            self.refresh_home()
+        except (OSError, ValueError) as err:
+            raise Bad("Home Assistant didn't answer. (%s)" % str(err)[:80], 502)
+        return {}
+
+    def refresh_home(self):
+        with self.lock:
+            url, items = self.get("homeUrl"), self.home_items()
+        if not url or not items:
+            return
+        try:
+            wanted = {i["id"] for i in items}
+            states = {s["entity_id"]: {"state": str(s["state"])[:40], "unit": s.get("attributes", {}).get("unit_of_measurement")}
+                      for s in self.ask_home("/api/states") if s["entity_id"] in wanted}
+            self.home = {"ok": True, "states": states}
+        except (OSError, ValueError, KeyError, TypeError):
+            self.home = dict(self.home, ok=False)
+            return
+        with self.lock, self.db:
+            wrong = {i["id"]: i for i in self.home_now()["items"] if i["wrong"]}
+            told = set(json.loads(self.get("homeTold") or "[]"))
+            for key, i in wrong.items():
+                if key not in told:
+                    self.tell_parents("Check " + i["name"], "It's at %s%s." % (i["state"], " " + i["unit"] if i["unit"] else ""))
+            self.put("homeTold", json.dumps(sorted(wrong)))
+
+    # -- how long until someone gets home, from the OwnTracks app. Only the latest spot is kept.
+    def tracking(self):
+        spots = json.loads(self.get("spots") or "{}")
+        return {str(p["id"]): {"key": p["track"], "seen": (spots.get(str(p["id"])) or {}).get("at")}
+                for p in self.rows("SELECT id,track FROM people WHERE active=1 AND track IS NOT NULL")}
+
+    def do_track(self, body):
+        person = self.person(body.get("person"))
+        self.db.execute("UPDATE people SET track=? WHERE id=?", (secrets.token_urlsafe(18) if body.get("on") is True else None, person["id"]))
+        spots = json.loads(self.get("spots") or "{}")
+        spots.pop(str(person["id"]), None)
+        self.put("spots", json.dumps(spots))
+        return {}
+
+    def do_home_here(self, body):
+        spot = json.loads(self.get("spots") or "{}").get(str(body.get("person")))
+        if not spot:
+            raise Bad("That phone hasn't sent its location yet.")
+        self.put("homeSpot", json.dumps([spot["lat"], spot["lon"]]))
+        return {}
+
+    def take_location(self, path, raw):
+        key = parse_qs(urlparse(path).query).get("k", [""])[0]
+        try:
+            spot = json.loads(raw)
+            lat, lon = float(spot["lat"]), float(spot["lon"])
+        except (ValueError, KeyError, TypeError):
+            return []
+        with self.lock, self.db:
+            person = self.one("SELECT id FROM people WHERE active=1 AND track=? AND track<>''", key)
+            if person and spot.get("_type") == "location" and -90 <= lat <= 90 and -180 <= lon <= 180:
+                spots = json.loads(self.get("spots") or "{}")
+                speed = spot.get("vel") if isinstance(spot.get("vel"), (int, float)) else 0
+                spots[str(person["id"])] = {"lat": lat, "lon": lon, "mph": speed * .621, "at": dt.datetime.now().isoformat(" ", "seconds")}
+                self.put("spots", json.dumps(spots))
+        return []
+
+    def away_now(self):
+        home, out = json.loads(self.get("homeSpot") or "null"), []
+        for person, spot in json.loads(self.get("spots") or "{}").items() if home else []:
+            old = (dt.datetime.now() - dt.datetime.fromisoformat(spot["at"])).total_seconds() / 60
+            miles = miles_between(home, [spot["lat"], spot["lon"]]) * 1.25  # roads aren't straight
+            if old <= 30 and miles > .4:
+                pace = min(75, max(spot["mph"], 25 if miles < 5 else 45))
+                out.append({"person": int(person), "miles": round(miles, 1), "minutes": max(1, round(miles / pace * 60)), "age": round(old)})
+        return out
+
+    def net_loop(self):
+        """Everything that waits on another computer, so a slow one never holds up the wall."""
+        count = 0
+        while True:
+            self.net.clear()
+            jobs = [self.refresh_home] + ([self.refresh_feeds] if count % 30 == 0 else []) + ([self.refresh_mail] if count % 10 == 0 else [])
+            for job in jobs:
+                try:
+                    job()
+                except Exception as err:  # keep going whatever a calendar, inbox or device sends back
+                    print("%s failed:" % job.__name__, repr(err)[:200], flush=True)
+            count = 0 if self.net.wait(30) else count + 1
+
     def do_recipe(self, body):
         row = self.one("SELECT * FROM recipes WHERE id=? AND active=1", whole(body, "id", 1, 2 ** 53))
         if not row:
             raise Bad("That recipe was removed.")
+        row["ratings"] = self.rows("SELECT person,score FROM ratings WHERE recipe=?", row["id"])
         return {"recipe": row}
 
     def do_shop_many(self, body):
@@ -878,11 +1795,11 @@ class Store:
     def do_event_details(self, body):
         """The wall can fill in an event without the PIN, but not rename, move or remove it."""
         ev = self.one("SELECT * FROM events WHERE id=?", whole(body, "id", 1, 2 ** 53))
-        if not ev:
+        if not ev or ev["private"]:
             raise Bad("That event was removed.")
         full = {"kind": "event", "id": ev["id"], "title": ev["title"], "day": ev["day"], "start": ev["start"],
                 "finish": ev["finish"], "people": people_of(ev), "place": ev["place"], "notes": ev["notes"],
-                "repeat": ev["repeat"], "every": ev["every"] or 1, "days": ev["days"], "until": ev["until"], "countdown": bool(ev["countdown"]), "labels": self.ready(dict(ev))["labels"]}
+                "repeat": ev["repeat"], "every": ev["every"] or 1, "days": ev["days"], "until": ev["until"], "remind": ev["remind"], "countdown": bool(ev["countdown"]), "labels": self.ready(dict(ev))["labels"]}
         full.update({k: body[k] for k in ("start", "finish", "people", "place", "notes") if k in body})
         return self.do_save(full)
 
@@ -905,6 +1822,9 @@ class Store:
     def do_options(self, body):
         if "familyName" in body:
             self.put("familyName", text(body, "familyName", 30))
+        for key in ("tellDone", "slideMinutes", "waterLow"):
+            if key in body:
+                self.put(key, str(whole(body, key, -60, 240)) if body[key] is not None else "")
         if "backdrop" in body:
             self.put("backdrop", "1" if body["backdrop"] is True else "0")
         if "effects" in body:
@@ -939,6 +1859,10 @@ class Store:
                             self.weather = fresh
                             self.weather_failed = False
                             self.put("weather", json.dumps(fresh))
+                    try:
+                        self.check_frost(json.loads(saved))
+                    except (OSError, ValueError, KeyError, TypeError) as err:
+                        print("Frost dates not updated:", err, flush=True)
                 except (OSError, ValueError, KeyError, IndexError, TypeError, sqlite3.Error) as err:
                     print("Weather not updated:", err, flush=True)
                     self.weather_failed = True
@@ -1006,6 +1930,8 @@ class Store:
             if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
                 raise Bad("Pick a color.")
             values = {"name": text(body, "name", 24), "color": color, "kid": int(body.get("kid") is True)}
+            if "cheer" in body:
+                values["cheer"] = extra(body, "cheer", 40)
             if "pics" in body:
                 values["pics"] = int(body["pics"] is True)
             table = "people"
@@ -1031,7 +1957,9 @@ class Store:
             values = {"title": text(body, "title"), "day": day_of(body.get("day")).isoformat(), "start": start,
                       "finish": finish, "person": who[0] if who else None, "who": ",".join(map(str, who)),
                       "place": extra(body, "place", 120), "notes": extra(body, "notes", 500),
-                      "countdown": int(body.get("countdown") is True)}
+                      "countdown": int(body.get("countdown") is True), "told": None,
+                      "private": self.me["id"] if body.get("private") is True and self.me else None,
+                      "remind": whole(body, "remind", 0, 20160) if body.get("remind") is not None else None}
             repeat = body.get("repeat") or ("weekly" if body.get("weekly") is True else None)
             if repeat not in (None, "daily", "weekly", "monthly", "yearly"):
                 raise Bad("Pick how often it repeats.")
@@ -1050,18 +1978,42 @@ class Store:
             values["labels"] = ",".join(str(n) for n in dict.fromkeys(n for n in labels if type(n) is int) if n in known)
             table = "events"
             before = self.one("SELECT * FROM events WHERE id=?", body["id"]) if body.get("id") else None
-            self.alert_event(values, before)
+            if before and before["private"] and not (self.me and self.me["id"] == before["private"]):
+                raise Bad("That event was removed.")
+            if not values["private"]:
+                self.alert_event(values, before)
         elif kind == "quest":
             if body.get("when") not in ("always", "random", "once"):
                 raise Bad("Pick when it shows up.")
             values = {"title": text(body, "title"), "icon": extra(body, "icon", 40),
                       "quarters": whole(body, "stars", 1, 400), "kind": body["when"], "team": int(body.get("team") is True)}
             table = "quests"
+        elif kind == "list":
+            values = {"name": text(body, "name", 40), "icon": extra(body, "icon", 20)}
+            table = "lists"
+        elif kind == "pantry":
+            values = {"title": text(body, "title"), "spot": text(body, "spot", 30), "kind": extra(body, "group", 30), "unit": extra(body, "unit", 20),
+                      "qty": amount(body, "qty"), "low": amount(body, "low") if body.get("low") is not None else None,
+                      "expires": day_of(body["expires"]).isoformat() if body.get("expires") else None}
+            table = "pantry"
+        elif kind == "reminder":
+            values = {"title": text(body, "title"), "icon": extra(body, "icon", 20), "told": 0, "active": 1,
+                      "hours": whole(body, "hours", 1, 8784) if body.get("hours") is not None else None,
+                      "next": moment(body.get("next")).isoformat(timespec="minutes")}
+            table = "reminders"
+        elif kind == "feed":
+            url = re.sub(r"^webcals?://", "https://", text(body, "url", 1000))
+            if not re.match(r"https?://", url):
+                raise Bad("Paste the calendar's whole address, starting with https://")
+            values = {"name": text(body, "name", 40), "url": url, "checked": None, "error": None,
+                      "person": self.person(body["person"])["id"] if body.get("person") else None}
+            table = "feeds"
+            self.net.set()
         elif kind == "label":
             color = body.get("color")
             if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
                 raise Bad("Pick a color.")
-            values = {"name": text(body, "name", 30), "icon": extra(body, "icon", 20), "color": color}
+            values = {"name": text(body, "name", 30), "icon": extra(body, "icon", 20), "color": color, "banner": int(body.get("banner") is True)}
             table = "labels"
         elif kind == "recipe":
             link = extra(body, "link", 500)
@@ -1103,7 +2055,7 @@ class Store:
         values = {"title": text(body, "title"), "icon": extra(body, "icon", 40), "notes": extra(body, "notes", 300),
                   "quarters": whole(body, "stars", 0, 400), "kind": kind, "repeat": repeat, "days": days,
                   "every": whole(body, "every", 1, 12) if kind == "chore" and "every" in body else 1,
-                  "alert": clock_of(body, "alert"), "alerted": None, "snooze": None,
+                  "alert": clock_of(body, "alert"), "alerted": None, "check_it": int(body.get("check") is True), "snooze": None,
                   "slot": slot, "start": None if kind == "routine" else
                   day_of(body.get("start") or dt.date.today().isoformat()).isoformat()}
         if body.get("id"):
@@ -1115,6 +2067,9 @@ class Store:
             self.db.execute("UPDATE chores SET person=?,%s WHERE id=?" % ",".join(k + "=?" for k in values),
                             [mine] + list(values.values()) + [old["id"]])
         for person in who:
+            row = self.one("SELECT topic FROM people WHERE id=?", person)
+            if row["topic"] and not (self.me and self.me["id"] == person):
+                self.alert(row["topic"], "New on your list", values["title"])
             self.db.execute("INSERT INTO chores(person,%s) VALUES(?%s)" % (",".join(values), ",?" * len(values)),
                             [person] + list(values.values()))
         return {}
@@ -1136,8 +2091,9 @@ class Store:
         kind, item = body.get("kind"), whole(body, "id", 1, 2 ** 53)
         if kind == "event":
             self.db.execute("DELETE FROM events WHERE id=?", (item,))
-        elif kind in ("chore", "reward", "person", "quest", "recipe", "label"):
-            table = {"chore": "chores", "reward": "rewards", "person": "people", "quest": "quests", "recipe": "recipes", "label": "labels"}[kind]
+        elif kind in ("chore", "reward", "person", "quest", "recipe", "label", "list", "pantry", "reminder", "feed"):
+            table = {"chore": "chores", "reward": "rewards", "person": "people", "quest": "quests", "recipe": "recipes", "label": "labels", "list": "lists", "pantry": "pantry",
+                     "reminder": "reminders", "feed": "feeds"}[kind]
             if kind == "person":
                 self.stop_parent(item)
             self.db.execute("UPDATE %s SET active=0 WHERE id=?" % table, (item,))
@@ -1180,7 +2136,7 @@ class Store:
         self.db.commit()
         self.backup("before-reset-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
         for table in ("requests", "done", "quest_log", "quest_days", "quests", "timers", "shopping", "ledger",
-                      "events", "chores", "rewards"):
+                      "events", "chores", "rewards", "notes", "items", "lists", "meals", "ratings", "pantry", "reminders", "found"):
             self.db.execute("DELETE FROM " + table)
         self.db.execute("DELETE FROM people WHERE kid=1 OR active=0")  # parents keep their sign-ins
         return {}
@@ -1214,9 +2170,12 @@ class Store:
 
 OPEN = {"setup", "login", "toggle", "request", "quest", "timer_add", "timer_stop", "shop_add", "shop_check",
         "shop_clear", "theme", "event_details", "recipe",
-        "shop_many", "search", "snooze"}
+        "shop_many", "search", "snooze", "note_add", "note_delete", "item_add", "item_check", "item_delete", "items_reset",
+        "meal_set", "meals_shop", "rate", "pantry_use", "reminder_done", "reminder_later", "goal", "barcode", "barcode_name",
+        "home_press"}
 PARENT = {"decide", "adjust", "ledger", "save", "delete", "reset", "alerts", "alert_test", "options", "place",
-          "place_set", "set_pin", "logout", "photo", "skip_day"}
+          "place_set", "set_pin", "logout", "photo", "skip_day", "check", "album_add", "album_delete", "mail_set", "found_done", "home_set",
+          "home_list", "home_items", "track", "home_here", "recipe_link"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1251,6 +2210,19 @@ class Handler(BaseHTTPRequestHandler):
                 row = self.store.one("SELECT photo FROM people WHERE id=? AND active=1", int(url.path[7:]))
             if row and row["photo"]:
                 return self.reply(200, base64.b64decode(row["photo"][8:]), "image/jpeg")
+        found = re.fullmatch(r"/album/([0-9]{1,12})\.jpg", url.path)
+        if found:
+            try:
+                with open(os.path.join(self.store.album, found[1] + ".jpg"), "rb") as f:
+                    return self.reply(200, f.read(), "image/jpeg")
+            except OSError:
+                pass
+        found = re.fullmatch(r"/calendar/([A-Za-z0-9_-]{20,60})\.ics", url.path)
+        if found:
+            with self.store.lock:
+                feed = self.store.calendar_file(found[1])
+            if feed:
+                return self.reply(200, feed, "text/calendar; charset=utf-8")
         found = re.fullmatch(r"/scene/([0-9]{5,15})\.jpg", url.path)
         if found and found[1] in SCENES:
             try:
@@ -1278,10 +2250,12 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             size = -1
-        if not 0 <= size <= (90000 if self.path == "/api/photo" else 40000):
+        if not 0 <= size <= {"/api/photo": 90000, "/api/album_add": 4000000}.get(self.path, 40000):
             self.close_connection = True
             return self.reply(413, {"error": "Too large"})
         raw = self.rfile.read(size)
+        if self.path.startswith("/api/owntracks"):
+            return self.reply(200, self.store.take_location(self.path, raw))
         action = self.path[len("/api/"):] if self.path.startswith("/api/") else ""
         try:
             if action not in OPEN | PARENT:
@@ -1305,14 +2279,18 @@ class Handler(BaseHTTPRequestHandler):
                         raise Bad("Sign in first.", 401)
                     if not me["pin"] and action not in ("set_pin", "logout"):
                         raise Bad("Create your own PIN first.", 403)
-                if action != "place":
+                if action not in ("place", "barcode", "home_list", "home_press", "recipe_link"):
                     with store.db:
                         out = getattr(store, "do_" + action)(body)
+                if action == "home_press":
+                    store.may_press(body, me)
             if action == "place":  # an internet lookup, so it runs without holding the lock
                 try:
                     out = {"places": find_places(text(body, "query"))}
                 except (OSError, ValueError, KeyError, TypeError):
                     raise Bad("Couldn't look that up. Is the internet working?", 502)
+            if action in ("barcode", "home_list", "home_press", "recipe_link"):  # these wait on something else, so not while holding the lock
+                out = getattr(store, "net_" + action)(body)
             self.reply(200, dict(out, ok=True))
         except Bad as err:
             self.reply(err.code, {"error": str(err)})
@@ -1332,6 +2310,7 @@ def main():
     threading.Thread(target=Handler.store.weather_loop, daemon=True).start()
     threading.Thread(target=Handler.store.alert_loop, daemon=True).start()
     threading.Thread(target=Handler.store.scene_loop, daemon=True).start()
+    threading.Thread(target=Handler.store.net_loop, daemon=True).start()
     print("Family Wall is running on port %d" % args.port, flush=True)
     ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
 

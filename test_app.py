@@ -361,6 +361,268 @@ class Checks(unittest.TestCase):
             f.write(jpeg)
         self.assertEqual(self.state()["scenes"][0]["kinds"], ["wsun"])
 
+    ICS = """BEGIN:VCALENDAR
+BEGIN:VEVENT
+UID:a
+SUMMARY:Practice\\, late
+DTSTART;TZID=America/New_York:20270104T190000
+DTEND;TZID=America/New_York:20270104T203000
+RRULE:FREQ=WEEKLY;BYDAY=MO,WE;UNTIL=20270115T000000Z
+EXDATE;TZID=America/New_York:20270106T190000
+BEGIN:VALARM
+DESCRIPTION:not this
+END:VALARM
+END:VEVENT
+BEGIN:VEVENT
+UID:a
+RECURRENCE-ID;TZID=America/New_York:20270111T190000
+SUMMARY:Moved
+DTSTART;TZID=America/New_York:20270112T190000
+DTEND;TZID=America/New_York:20270112T200000
+END:VEVENT
+BEGIN:VEVENT
+UID:b
+SUMMARY:Spring
+  break
+DTSTART;VALUE=DATE:20270201
+DTEND;VALUE=DATE:20270204
+END:VEVENT
+BEGIN:VEVENT
+UID:c
+SUMMARY:Gone
+STATUS:CANCELLED
+DTSTART:20270105T170000Z
+END:VEVENT
+END:VCALENDAR
+"""
+
+    def test_calendar_files(self):
+        old = os.environ.get("TZ")
+        os.environ["TZ"] = "America/Denver"
+        time.tzset()
+        try:
+            days = server.ics_days(self.ICS, dt.date(2027, 1, 1), dt.date(2027, 12, 31))
+        finally:
+            os.environ.pop("TZ") if old is None else os.environ.update(TZ=old)
+            time.tzset()
+        self.assertEqual([(d["day"], d["title"], d["start"], d["finish"]) for d in days], [
+            ("2027-01-04", "Practice, late", "17:00", "18:30"), ("2027-01-13", "Practice, late", "17:00", "18:30"),
+            ("2027-01-12", "Moved", "17:00", "18:00"),
+            ("2027-02-01", "Spring break", None, None), ("2027-02-02", "Spring break", None, None), ("2027-02-03", "Spring break", None, None)])
+
+    def test_calendar_rules(self):
+        def on(rule, first=dt.date(2027, 1, 31), last=dt.date(2027, 12, 31)):
+            return [d.strftime("%m-%d") for d in server.rule_days(first, rule, last)]
+        self.assertEqual(on("FREQ=MONTHLY;BYDAY=2TU;COUNT=3", dt.date(2027, 1, 12)), ["01-12", "02-09", "03-09"])
+        self.assertEqual(on("FREQ=MONTHLY;BYDAY=-1FR;COUNT=2", dt.date(2027, 1, 29)), ["01-29", "02-26"])
+        self.assertEqual(on("FREQ=DAILY;INTERVAL=10;COUNT=3"), ["01-31", "02-10", "02-20"])
+        self.assertEqual(on("FREQ=YEARLY;BYMONTH=11;BYDAY=4TH", dt.date(2026, 11, 26)), ["11-26", "11-25"])
+        self.assertEqual(on("FREQ=MONTHLY;BYMONTHDAY=-1;COUNT=3"), ["01-31", "02-28", "03-31"])
+        self.assertEqual(on("FREQ=WEEKLY;INTERVAL=2;COUNT=3", dt.date(2027, 1, 6)), ["01-06", "01-20", "02-03"])
+
+    def test_recipe_from_a_link(self):
+        page = """<script type="application/ld+json">{"@graph":[{"@type":"WebPage"},{"@type":["Recipe","X"],"name":"Mac &amp; Cheese","totalTime":"PT1H15M",
+            "recipeYield":["6","6 servings"],"recipeIngredient":["1 lb pasta","2 cups <b>cheese</b>"],"recipeInstructions":[{"@type":"HowToSection",
+            "itemListElement":[{"@type":"HowToStep","text":"Boil the pasta."}]},{"@type":"HowToStep","text":"Bake 20 minutes."}]}]}</script>"""
+        self.assertEqual(server.recipe_in(page), {"title": "Mac & Cheese", "ingredients": "1 lb pasta\n2 cups cheese",
+                                                  "steps": "Boil the pasta.\nBake 20 minutes.", "minutes": 75, "serves": 6})
+        self.assertIsNone(server.recipe_in("<script type='application/ld+json'>{bad</script>"))
+
+    def test_events_from_email(self):
+        today = dt.date(2026, 12, 30)
+        when = lambda t: server.find_when(t, today)
+        self.assertEqual(when("Join us Friday, January 8th from 5:30 p.m. to 7 pm"), (dt.date(2027, 1, 8), "17:30", "19:00"))
+        self.assertEqual(when("Due 2/14/27."), (dt.date(2027, 2, 14), None, None))
+        self.assertIsNone(when("Sent on December 1, 2026. Call 555-1212, 13/45."))
+        mail = b"From: School <office@school.org>\r\nSubject: Fwd: Science fair\r\nContent-Type: text/html\r\n\r\n<style>x{}</style><p>The fair is <b>January 21</b> at 6 PM</p>"
+        self.assertEqual(server.read_mail(mail, today), [{"title": "Science fair", "day": "2027-01-21", "start": "18:00", "finish": None, "place": None, "source": "School"}])
+        invite = b"From: a@b.c\r\nSubject: Invite\r\nContent-Type: text/calendar\r\n\r\n" + b"BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Checkup\nLOCATION:Clinic\nDTSTART;VALUE=DATE:20270105\nEND:VEVENT\nEND:VCALENDAR"
+        self.assertEqual([(e["title"], e["day"], e["place"]) for e in server.read_mail(invite, today)], [("Checkup", "2027-01-05", "Clinic")])
+
+    def test_other_calendars_show_up_read_only(self):
+        s, a, old = self.s, self.kids[0], server.fetch_raw
+        source = "BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:From Google\nDTSTART;VALUE=DATE:%s\nEND:VEVENT\nEND:VCALENDAR" % DAY.strftime("%Y%m%d")
+        s.do_save({"kind": "feed", "name": "Work", "url": "webcal://example.com/a.ics", "person": a})
+        server.fetch_raw = lambda url, limit: source.encode()
+        try:
+            s.refresh_feeds()
+            ev = next(e for e in self.state()["events"] if e["title"] == "From Google")
+            self.assertEqual((ev["feed"], ev["people"], self.state()["feeds"][0]["error"]), ("Work", [a], None))
+            self.assertEqual(s.do_search({"q": "google"})["events"][0]["title"], "From Google")
+            server.fetch_raw = lambda url, limit: b"<html>"
+            s.refresh_feeds()  # a bad answer keeps what was there and says what's wrong
+        finally:
+            server.fetch_raw = old
+        self.assertIn("isn't a calendar", self.state()["feeds"][0]["error"])
+        self.assertTrue(any(e["title"] == "From Google" for e in self.state()["events"]))
+        self.assertNotIn("feeds", self.state(parent=False))
+        ours = s.calendar_file(s.calendar_key()).decode()
+        self.assertTrue("SUMMARY:Dentist" in ours and "From Google" not in ours)
+        self.assertIsNone(s.calendar_file("x" * 24))
+        s.do_delete({"kind": "feed", "id": 1})
+        self.assertFalse(any(e["title"] == "From Google" for e in self.state()["events"]))
+
+    def test_private_events(self):
+        s = self.s
+        mom, dad = [s.parent(p["id"]) for p in self.state()["people"] if not p["kid"]]
+        s.me = mom
+        s.do_save({"kind": "event", "title": "Surprise party", "day": DAY.isoformat(), "private": True, "countdown": True})
+        sees = lambda who: any(e["title"] == "Surprise party" for e in s.state(DAY, DAY, who)["events"] + s.state(DAY, DAY, who)["countdowns"])
+        self.assertEqual((sees(mom), sees(dad), sees(False)), (True, False, False))
+        ev = next(e for e in s.state(DAY, DAY, mom)["events"] if e["title"] == "Surprise party")
+        s.me = None
+        self.assertEqual(s.do_search({"q": "surprise"})["events"], [])
+        with self.assertRaises(server.Bad):
+            s.do_event_details({"id": ev["id"], "notes": "x"})
+        s.me = dad
+        with self.assertRaises(server.Bad):
+            s.do_save({"kind": "event", "id": ev["id"], "title": "Mine now", "day": DAY.isoformat()})
+        self.assertNotIn("Surprise", s.calendar_file(s.calendar_key()).decode())
+
+    def test_parent_checks_chores(self):
+        s, a = self.s, self.kids[0]
+        s.do_save({"kind": "chore", "type": "routine", "title": "Clean room", "person": a, "stars": 4, "days": "1111111", "check": True})
+        c = next(c for c in self.state()["chores"] if c["title"] == "Clean room")
+        before, tap = s.balance(a), lambda done: s.do_toggle({"id": c["id"], "done": done})
+        tap(True)
+        self.assertEqual((s.balance(a), len(self.state()["checks"])), (before, 1))
+        tap(False)
+        self.assertEqual((s.balance(a), self.state()["checks"]), (before, []))
+        tap(True)
+        s.do_check({"chore": c["id"], "day": DAY.isoformat(), "ok": False})
+        self.assertFalse(next(x for x in self.state()["chores"] if x["id"] == c["id"])["done"])
+        tap(True)
+        s.do_check({"chore": c["id"], "day": DAY.isoformat(), "ok": True})
+        self.assertEqual(s.balance(a), before + 4)
+        with self.assertRaises(server.Bad):
+            s.do_check({"chore": c["id"], "day": DAY.isoformat(), "ok": True})
+        tap(False)
+        self.assertEqual(s.balance(a), before)
+
+    def test_goals_and_badges(self):
+        s, a = self.s, self.kids[0]
+        got = lambda: {b["id"] for b in self.state()["people"][0]["badges"] if b["got"]}
+        self.assertEqual(got(), set())
+        s.do_goal({"person": a, "reward": self.state()["rewards"][0]["id"]})
+        self.assertEqual(self.state()["people"][0]["goal"], self.state()["rewards"][0]["id"])
+        for n in range(3):
+            s.db.execute("INSERT INTO ledger(person,quarters,reason,at,kind) VALUES(?,4,'x',?,'task')", (a, (DAY - dt.timedelta(n)).isoformat() + " 08:00:00"))
+        self.assertEqual(got(), {"first", "streak3"})
+
+    def test_notes_lists_meals_and_pantry(self):
+        s, day = self.s, DAY.isoformat()
+        s.do_note_add({"text": "Love you", "person": self.kids[0]})
+        self.assertEqual(self.state()["notes"][0]["body"], "Love you")
+        s.do_save({"kind": "list", "name": "Camping"})
+        trip = self.state()["lists"][0]["id"]
+        s.do_item_add({"list": trip, "titles": ["Tent", "Stove"]})
+        s.do_item_check({"id": self.state()["lists"][0]["items"][0]["id"], "done": True})
+        s.do_items_reset({"list": trip})
+        self.assertEqual([i["done"] for i in self.state()["lists"][0]["items"]], [0, 0])
+        s.do_save({"kind": "recipe", "title": "Tacos", "ingredients": "1 lb ground beef\nTortillas\nSalsa"})
+        r = self.state()["recipes"][0]["id"]
+        s.do_meal_set({"day": day, "recipe": r, "start": "15:00"})
+        s.do_rate({"recipe": r, "person": self.kids[0], "score": 10})
+        s.do_rate({"recipe": r, "person": self.kids[1], "score": 7})
+        self.assertEqual((self.state()["meals"][0]["title"], self.state()["recipes"][0]["rating"], self.state()["recipes"][0]["last"]), ("Tacos", 8.5, day))
+        s.do_save({"kind": "pantry", "title": "Ground beef", "spot": "Chest freezer", "group": "Meat", "qty": 3, "unit": "lb", "low": 1, "expires": day})
+        self.assertEqual(s.do_meals_shop({"from": day})["added"], 2)  # the beef is in the freezer
+        beef = self.state()["pantry"][0]
+        self.assertTrue(beef["soon"] and not beef["short"])
+        self.assertTrue(s.do_pantry_use({"id": beef["id"], "qty": 1})["low"])
+        self.assertIn("Ground beef", [i["title"] for i in self.state()["shopping"]])
+        s.do_meal_set({"day": day})
+        self.assertEqual(self.state()["meals"], [])
+
+    def test_reminders(self):
+        s, noon = self.s, dt.datetime.combine(DAY, dt.time(12))
+        mom = next(p["id"] for p in self.state()["people"] if p["name"] == "Mom")
+        s.do_alerts({"person": mom, "on": True})
+        s.do_save({"kind": "reminder", "title": "Feed the starter", "hours": 24, "next": noon.isoformat()})
+        s.do_meal_set({"day": DAY.isoformat(), "title": "Chili", "start": "11:30"})
+        s.do_save({"kind": "event", "title": "Leave for swim", "day": DAY.isoformat(), "start": "13:00", "remind": 60, "people": [mom]})
+        s.send_reminders(noon - dt.timedelta(hours=2))
+        self.assertEqual([m[1] for m in self.sent], ["New on your calendar"])
+        self.sent.clear()
+        for _ in range(2):  # each one is only sent once
+            s.send_reminders(noon + dt.timedelta(minutes=1))
+        self.assertEqual([m[1:] for m in self.sent], [("Reminder", "Feed the starter"), ("Time to start dinner", "Chili"), ("Leave for swim", "Starts in 59 minutes")])
+        s.do_reminder_done({"id": 1})
+        self.assertFalse(self.state()["reminders"][0]["due"])
+        s.weather = {"hours": [{"t": (noon + dt.timedelta(hours=h)).isoformat(timespec="minutes"), "temp": 30 - h} for h in range(24)]}
+        self.assertIsNone(s.water_check(noon))
+        s.do_options({"waterLow": 15})
+        self.assertEqual(s.water_check(noon), 12)
+
+    def test_early_dismissal_banner(self):
+        label = next(n["id"] for n in self.state()["labels"] if n["banner"])
+        tomorrow = (DAY + dt.timedelta(1)).isoformat()
+        self.s.do_save({"kind": "event", "title": "Out at noon", "day": tomorrow, "labels": [label]})
+        at = lambda day, h: [e["title"] for e in self.s.banners(dt.datetime.combine(day, dt.time(h)))]
+        self.assertEqual((at(DAY, 10), at(DAY, 17), at(DAY + dt.timedelta(1), 7)), ([], ["Out at noon"], ["Out at noon"]))
+
+    def test_smart_home(self):
+        s, asked, old = self.s, [], server.urlopen
+        states = [{"entity_id": "sensor.barn", "state": "12.5", "attributes": {"friendly_name": "Barn", "unit_of_measurement": "F"}},
+                  {"entity_id": "light.porch", "state": "off", "attributes": {}}, {"entity_id": "cover.garage", "state": "open", "attributes": {}}]
+        class Answer:
+            def __init__(self, req, timeout=0): asked.append((req.full_url, req.data, req.headers.get("Authorization")))
+            def read(self, n): return server.json.dumps(states).encode()
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        server.urlopen = Answer
+        try:
+            s.do_home_set({"url": "http://10.0.0.80:8123/", "token": "secret"})
+            self.assertEqual([i["id"] for i in s.net_home_list({})["items"]], ["sensor.barn", "light.porch", "cover.garage"])
+            s.do_home_items({"items": [{"id": "sensor.barn", "name": "Barn", "low": 20}, {"id": "light.porch", "name": "Porch"}, {"id": "cover.garage", "name": "Garage"}]})
+            s.do_alerts({"person": next(p["id"] for p in self.state()["people"] if not p["kid"]), "on": True})
+            s.refresh_home(); s.refresh_home()
+            self.assertEqual([m[1:] for m in self.sent], [("Check Barn", "It's at 12.5 F.")])  # told once
+            home = self.state(False)["home"]
+            self.assertEqual([(i["state"], i["wrong"], i["press"]) for i in home["items"]], [("12.5", True, False), ("off", False, True), ("open", False, True)])
+            self.assertNotIn("secret", server.json.dumps(self.state()))
+            s.may_press({"id": "light.porch"}, None)
+            for bad in ("cover.garage", "light.other", "sensor.barn"):
+                with self.assertRaises(server.Bad):
+                    s.may_press({"id": bad}, None)
+            asked.clear()
+            s.net_home_press({"id": "light.porch"})
+            self.assertEqual(asked[0], ("http://10.0.0.80:8123/api/services/light/toggle", b'{"entity_id": "light.porch"}', "Bearer secret"))
+        finally:
+            server.urlopen = old
+
+    def test_arrival_times(self):
+        s, dad = self.s, next(p["id"] for p in self.state()["people"] if not p["kid"])
+        s.do_track({"person": dad, "on": True})
+        key = self.state()["tracking"][str(dad)]["key"]
+        send = lambda k, lat: s.take_location("/api/owntracks?k=" + k, server.json.dumps({"_type": "location", "lat": lat, "lon": -112.0, "vel": 0}).encode())
+        send(key, 46.6)
+        s.do_home_here({"person": dad})
+        self.assertEqual(self.state()["away"], [])
+        send("wrong", 46.0); send("", 46.0)
+        self.assertEqual(self.state()["away"], [])
+        send(key, 46.8)
+        away = self.state(False)["away"][0]
+        self.assertTrue(15 < away["miles"] < 19 and 20 < away["minutes"] < 26 and "lat" not in away)
+        s.do_track({"person": dad, "on": False})
+        self.assertEqual((self.state()["away"], self.state()["tracking"]), ([], {}))
+
+    def test_frost_and_barcodes_and_album(self):
+        days = [d.isoformat() for y in range(2017, 2022) for d in (dt.date(y, 5, 10 + y % 5), dt.date(y, 6, 1), dt.date(y, 9, 12 + y % 5), dt.date(y, 10, 1))]
+        self.assertEqual(server.frost_dates(days, [30, 40, 31, 20] * 5), {"last": "05-12", "first": "09-14"})
+        old = server.fetch_json
+        server.fetch_json = lambda url, body=None: {"product": {"brands": "Heinz,Kraft", "product_name": "Ketchup"}}
+        try:
+            self.assertEqual(self.s.net_barcode({"code": "012345678905"})["title"], "Heinz Ketchup")
+        finally:
+            server.fetch_json = old
+        self.s.do_barcode_name({"code": "012345678905", "title": "Ketchup"})
+        self.assertEqual(self.s.net_barcode({"code": "012345678905"})["title"], "Ketchup")
+        self.s.do_album_add({"data": server.base64.b64encode(b"\xff\xd8\xffpic").decode()})
+        self.assertEqual(self.state(False)["album"], [1])
+        self.s.do_album_delete({"id": 1})
+        self.assertEqual((self.state()["album"], os.listdir(self.s.album)), ([], []))
+
     def test_photos(self):
         import base64
         self.s.do_photo({"person": self.kids[0], "data": base64.b64encode(b"\xff\xd8\xffabc").decode()})

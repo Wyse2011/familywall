@@ -179,3 +179,92 @@ function eventRepeats(e) {
   return "Every " + (n > 1 ? n + " " + unit + "s" : unit) + on.replace("on Every day", "on every day").replace("on School days", "on school days").replace("on Weekends", "on weekends") + (e.until ? " until " + shortDay(e.until) + ", " + e.until.slice(0, 4) : "");
 }
 function byTime(t) { return t === "12:00" ? "noon" : clock(t); }
+
+/* ---- Understands short typed or spoken requests, like "add milk and eggs to the shopping list" ---- */
+var NUMBERS = { a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, "forty-five": 45, sixty: 60, ninety: 90 };
+function tidy(s) { s = s.trim().replace(/[.!?]+$/, ""); return s.charAt(0).toUpperCase() + s.slice(1); }
+function pieces(s) { return s.split(/\s*,\s*(?:and\s+)?|\s+and\s+/i).map(function (x) { return tidy(x.replace(/^(some|a|an|the)\s+/i, "")); }).filter(Boolean); }
+/* Pulls a day and a time out of some words, and gives back what's left. */
+function findDay(text, now) {
+  var today = parseDay(now), day = null, start = null, rest = " " + text + " ", m;
+  function take(re, use) { var hit = re.exec(rest); if (hit && use(hit) !== false) { rest = rest.replace(hit[0], " "); return true; } return false; }
+  function time(h, min, half) { h = +h; if (h > 23 || (half && h > 12)) return false; if (half) h = h % 12 + (half.charAt(0).toLowerCase() === "p" ? 12 : 0); else if (h >= 1 && h <= 6) h += 12; start = (h < 10 ? "0" : "") + h + ":" + (min || "00"); }
+  take(/\s(?:at |from |@ ?)?(\d{1,2})(?::([0-5]\d))?\s*([ap])\.?m\.?(?=\s|,)/i, function (x) { return time(x[1], x[2], x[3]); }) ||
+    take(/\s(?:at |@ ?)(\d{1,2})(?::([0-5]\d))?(?=\s|,)/i, function (x) { return time(x[1], x[2]); }) || take(/\s(?:at )?noon(?=\s|,)/i, function () { start = "12:00"; });
+  take(/\s(?:on |for )?(today|tonight|tomorrow)(?=\s|,)/i, function (x) { day = addDays(today, /tom/i.test(x[1]) ? 1 : 0); }) ||
+    take(/\s(?:on |for )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.? (\d{1,2})(?:st|nd|rd|th)?(?=\s|,)/i, function (x) {
+      m = MONTHS.findIndex(function (n) { return n.slice(0, 3).toLowerCase() === x[1].toLowerCase(); });
+      day = new Date(Date.UTC(today.getUTCFullYear(), m, +x[2])); if (day < today) day = new Date(Date.UTC(today.getUTCFullYear() + 1, m, +x[2]));
+    }) || take(/\s(?:on |for )?(\d{1,2})\/(\d{1,2})(?=\s|,)/, function (x) {
+      if (+x[1] < 1 || +x[1] > 12 || +x[2] > 31) return false;
+      day = new Date(Date.UTC(today.getUTCFullYear(), x[1] - 1, +x[2])); if (day < today) day = new Date(Date.UTC(today.getUTCFullYear() + 1, x[1] - 1, +x[2]));
+    }) || take(/\s(?:on |for |this )?(next )?(sun|mon|tues?|wed(?:nes)?|thu(?:rs)?|fri|sat(?:ur)?)(?:day)?(?=\s|,)/i, function (x) {
+      var want = DAYS.findIndex(function (n) { return n.slice(0, 3).toLowerCase() === x[2].slice(0, 3).toLowerCase(); }), gap = (want - today.getUTCDay() + 7) % 7 || 7;
+      day = addDays(today, gap + (x[1] && gap < 7 - today.getUTCDay() ? 7 : 0));
+    });
+  return { day: day && isoDay(day), start: start, rest: rest.replace(/\s+/g, " ").trim() };
+}
+function understand(said, now) {
+  var t = said.trim().replace(/^(hey |ok(ay)? )?(google|wall|family wall)[, ]+/i, "").replace(/^(please|can you|could you) /i, ""), m;
+  if (!t) return null;
+  if (/\btimer\b/i.test(t)) {
+    m = /(\d+|[a-z-]+)[ -](second|sec|minute|min|hour|hr)s?\b/i.exec(t);
+    var n = m && (+m[1] || NUMBERS[m[1].toLowerCase()]), half = /and a half/i.test(t) ? 1.5 : 1;
+    if (!n) return { kind: "unsure", why: "How long should the timer be? Try “10 minute pasta timer”." };
+    var unit = m[2].charAt(0).toLowerCase(), name = tidy(t.replace(m[0], " ").replace(/\band a half\b|\b(set|start|make|add|a|an|the|my|for|called|named|timer|of)\b/gi, " ").replace(/\s+/g, " "));
+    return { kind: "timer", name: (name || "Timer").slice(0, 30), seconds: Math.round(n * half * (unit === "h" ? 3600 : unit === "m" ? 60 : 1)) };
+  }
+  m = /^(?:add|put) (.+?) (?:to|on|onto) (?:the |my |our )?(?:shopping|grocery|groceries|walmart|store)(?: list)?$/i.exec(t.replace(/[.!?]+$/, "")) || /^(?:buy|get|pick up|we need|we're out of|need) (.+)$/i.exec(t.replace(/[.!?]+$/, ""));
+  if (m) return { kind: "shop", items: pieces(m[1]) };
+  m = /^(?:leave a |post a |add a )?(?:note|message)(?: for everyone| to everyone)?[:,]? (?:that says |saying |that )?(.+)$/i.exec(t) || /^(?:tell|remind) (?:everyone|the family|everybody) (?:that |to )?(.+)$/i.exec(t);
+  if (m) return { kind: "note", text: tidy(m[1]) };
+  m = /^remind (?:me|us) (?:to |about )?(.+)$/i.exec(t);
+  var d = findDay(m ? m[1] : t.replace(/^(?:add|schedule|put|create|new|make) (?:an? )?(?:(?:event|appointment) (?:for |called )?)?/i, ""), now);
+  d.rest = tidy(d.rest.replace(/\b(?:to|on) (?:the |my |our )?calendar\b/i, "").replace(/^(?:to|for|on)\s+/i, "").replace(/\s+(?:on|at|for)$/i, "").replace(/\s+/g, " "));
+  if (m) return { kind: "reminder", title: d.rest, day: d.day || now.slice(0, 10), start: d.start || "17:00" };
+  if (d.day || d.start) return d.rest ? { kind: "event", title: d.rest, day: d.day || now.slice(0, 10), start: d.start || "" } : { kind: "unsure", why: "What should the event be called?" };
+  return { kind: "unsure", why: "Try “add milk to the shopping list”, “dentist Tuesday at 3pm”, “20 minute laundry timer” or “note: pizza tonight”." };
+}
+function explain(u) {
+  if (u.kind === "timer") return "Start a " + (u.seconds % 3600 === 0 ? u.seconds / 3600 + " hour" : u.seconds >= 60 ? Math.round(u.seconds / 6) / 10 + " minute" : u.seconds + " second") + " timer: " + u.name;
+  if (u.kind === "shop") return "Add to shopping: " + u.items.join(", ");
+  if (u.kind === "note") return "Post a note: " + u.text;
+  if (u.kind === "reminder") return "Remind us: " + u.title + ", " + shortDay(u.day) + " at " + clock(u.start);
+  if (u.kind === "event") return "Add to the calendar: " + u.title + ", " + shortDay(u.day) + (u.start ? " at " + clock(u.start) : ", all day");
+  return u.why;
+}
+function obey(u) {
+  if (u.kind === "timer") return api("timer_add", { name: u.name, seconds: u.seconds });
+  if (u.kind === "shop") return api("shop_many", { items: u.items });
+  if (u.kind === "note") return api("note_add", { text: u.text });
+  if (u.kind === "reminder") return api("save", { kind: "reminder", title: u.title, next: u.day + "T" + u.start });
+  return api("save", { kind: "event", title: u.title, day: u.day, start: u.start || null, people: [] });
+}
+/* Listening needs a secure address (https) and a browser that can do it. */
+function ear() { return window.isSecureContext && (window.SpeechRecognition || window.webkitSpeechRecognition); }
+function listen(got) {
+  var Ear = ear(), r = new Ear(); r.lang = "en-US"; r.interimResults = false;
+  r.onresult = function (e) { got(e.results[0][0].transcript); };
+  r.onerror = function (e) { toast(e.error === "not-allowed" ? "Allow the microphone for this page first." : "I didn't catch that."); };
+  r.start(); toast("Listening…");
+}
+
+/* Picks a dinner: better-rated recipes come up more often, and nothing from the last week if there's enough else. */
+function pickDinner(recipes, today, skip) {
+  var fresh = recipes.filter(function (r) { return r.id !== skip && (!r.last || (parseDay(today) - parseDay(r.last)) / 864e5 > 6); });
+  var pool = fresh.length ? fresh : recipes.filter(function (r) { return r.id !== skip; });
+  if (!pool.length) pool = recipes;
+  var weights = pool.map(function (r) { return Math.pow(r.rating || 6, 1.5); }), at = Math.random() * weights.reduce(function (a, b) { return a + b; }, 0);
+  for (var i = 0; i < pool.length; i++) { at -= weights[i]; if (at <= 0) return pool[i]; }
+  return pool[pool.length - 1];
+}
+function mealsOn(iso) { return ["breakfast", "lunch", "dinner"].map(function (s) { return S.meals.find(function (m) { return m.day === iso && m.slot === s; }); }).filter(Boolean); }
+function howMuch(p) { return (Math.round(p.qty * 100) / 100) + (p.unit ? " " + p.unit : ""); }
+function useBy(p) {
+  if (!p.expires) return "";
+  var left = (parseDay(p.expires) - parseDay(S.now)) / 864e5;
+  return left < 0 ? "Past its date (" + shortDay(p.expires) + ")" : left === 0 ? "Use today" : left === 1 ? "Use by tomorrow" : "Use by " + shortDay(p.expires);
+}
+function stateWord(i) { var n = parseFloat(i.state); return !isNaN(n) && isFinite(i.state) ? Math.round(n * 10) / 10 + (i.unit || "") : tidy(i.state.replace(/_/g, " ")); }
+function homePic(i) { return { light: "💡", "switch": "🔌", fan: "🌀", cover: "🚪", lock: "🔒", scene: "✨", script: "✨", media_player: "🎵", climate: "🌡️", binary_sensor: "🚪", sensor: /°|^[FC]$/.test(i.unit || "") ? "🌡️" : /%/.test(i.unit || "") ? "💧" : "📟" }[i.domain] || "🏠"; }
+function homeVerb(i) { return i.domain === "cover" ? (i.state === "open" ? "Close" : "Open") : i.domain === "scene" || i.domain === "script" ? "Run" : i.domain === "media_player" ? (i.state === "playing" ? "Pause" : "Play") : i.state === "on" ? "Turn off" : "Turn on"; }

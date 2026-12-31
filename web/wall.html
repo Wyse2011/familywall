@@ -56,7 +56,7 @@ header{display:grid;grid-template-columns:1fr auto;align-items:start;gap:2rem;pa
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--on)}
 /* Dock */
 #dock{display:flex;justify-content:space-around;border-radius:2.6rem;padding:.9rem 1.2rem}
-#dock button{position:relative;display:flex;flex-direction:column;align-items:center;gap:.35rem;min-width:12rem;padding:.6rem 1rem;border-radius:1.6rem;font-weight:600;font-size:1.5rem}
+#dock button{position:relative;display:flex;flex-direction:column;align-items:center;gap:.35rem;min-width:11rem;padding:.6rem .8rem;border-radius:1.6rem;font-weight:600;font-size:1.5rem}
 #dock button:active{background:var(--line)}
 #dock svg{width:3.2rem;height:3.2rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #dock em{position:absolute;top:.1rem;left:calc(50% + .7rem);min-width:2.2rem;height:2.2rem;padding:0 .5rem;border-radius:1.1rem;background:#d6402f;color:#fff;font-style:normal;font-size:1.35rem;font-weight:700;line-height:2.2rem;text-align:center}
@@ -183,6 +183,20 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
  #kids{grid-template-columns:repeat(auto-fit,minmax(22rem,1fr))}
  .chore{min-height:5.2rem;font-size:1.9rem;gap:.8rem;padding:.4rem .6rem}.tick{width:3.4rem;height:3.4rem}.star{width:2.6rem;height:2.6rem}.worth{font-size:1.7rem}
 }
+#frame{position:fixed;left:0;top:0;width:100vw;height:100vh;z-index:4;background:#000;color:#fff;overflow:hidden}#frame[hidden]{display:none}
+.pic1{position:absolute;left:0;top:0;right:0;bottom:0;opacity:0;transition:opacity 2s;overflow:hidden}.pic1.on{opacity:1}.pic1 i{position:absolute;left:-8%;top:-8%;width:116%;height:116%;background:center/cover;filter:blur(30px) brightness(.55)}.pic1 img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain}
+#frametext{position:absolute;left:4rem;bottom:4rem;text-shadow:0 .2rem 1.6rem rgba(0,0,0,.75),0 0 .4rem rgba(0,0,0,.5)}#frametext b{display:block;font-size:11rem;font-weight:300;line-height:1;letter-spacing:-.04em}#frametext span{display:block;font-size:2.8rem;font-weight:600}
+.photo.busy header{min-height:15.5rem}.busy #strip{gap:.7rem}.busy #strip>*{padding:.6rem 1.3rem;font-size:1.7rem}.busy #strip b{font-size:2rem}.busy .banner{font-size:2.2rem!important}
+.banner{font-size:2.6rem;padding:1.1rem 2.2rem}.note{max-width:100%;text-align:left}
+.dine{display:block;width:100%;border-radius:1.1rem;padding:.5rem .6rem;font-weight:700;font-size:1.35rem;line-height:1.15;color:var(--soft);background:var(--line);overflow-wrap:anywhere;margin-bottom:.7rem}.dine span{font-size:1.7rem;margin-right:.4rem}
+.meals{flex:1 1 0!important;overflow-y:auto;display:grid;grid-auto-rows:minmax(8rem,1fr);gap:.9rem}.meals button{display:grid;grid-template-columns:16rem 6rem 1fr;align-items:center;gap:1.4rem;background:var(--page);border-radius:1.6rem;padding:.8rem 2rem;font-size:2.4rem;font-weight:700}.meals b{font-size:2rem;color:var(--soft)}.meals .emo{font-size:4.4rem;text-align:center}.meals small{display:block;font-size:1.6rem;font-weight:600;color:var(--soft)}
+.spin{position:relative;margin:1.6rem auto 0;width:min(56rem,100%)}.spin i{position:absolute;left:0;right:0;top:-1.4rem;text-align:center;font-style:normal;font-size:4rem;line-height:1;z-index:1}.wheel{width:100%;display:block}
+.scrolls{flex:1 1 0!important;overflow-y:auto}.memo{display:flex;gap:1.4rem;align-items:flex-start;background:var(--page);border-left:.8rem solid var(--c);border-radius:1.6rem;padding:1.6rem 1.4rem 1.6rem 2rem;margin-bottom:1.2rem;font-size:2.6rem;font-weight:700;line-height:1.25}.memo .t{flex:1;min-width:0;overflow-wrap:anywhere;white-space:pre-wrap}.memo small{display:block;font-size:1.6rem;color:var(--soft);font-weight:600;margin-top:.5rem}.memo button{width:5rem;height:5rem;border-radius:50%;text-align:center;font-size:2rem;color:var(--soft)}
+.house,.badges{display:grid;grid-template-columns:repeat(3,1fr);gap:1.2rem;margin-top:1.6rem}.house>*{background:var(--page);border-radius:1.8rem;padding:1.8rem 1.4rem;font-size:1.9rem;font-weight:600;display:flex;flex-direction:column;gap:.3rem;min-height:17rem}.house .emo{font-size:4.4rem;margin-bottom:.6rem}.house small{color:var(--soft);font-size:1.5rem}.house .on{background:var(--gold);color:#17233f}.house .on small{color:inherit}.house .wrong{outline:.4rem solid #d6402f}
+.badges>div{text-align:center;font-size:1.8rem;font-weight:700;color:var(--soft);background:var(--page);border-radius:1.8rem;padding:1.6rem 1rem;line-height:1.2}.badges .emo{display:block;font-size:6rem;margin-bottom:.8rem;filter:grayscale(1);opacity:.35}.badges .got{color:var(--ink)}.badges .got .emo{filter:none;opacity:1}.badges .bar{margin-top:.8rem;height:.8rem}
+.goal{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.4rem 1rem;padding:.9rem 1.8rem 0;font-size:1.6rem;font-weight:700;color:var(--soft)}.goal .bar{height:.9rem}
+.won{text-align:center;padding:2rem}.won .emo{display:block;font-size:18rem;line-height:1.15}
+.wait .tick{background:none;color:var(--c)}.wait .t{text-decoration:none}.aim{margin:-.4rem 0 1.4rem}.emobit{background:none!important;font-size:4.4rem;font-style:normal;width:auto;height:auto}
 #alarm{position:fixed;inset:0;z-index:5;background:#b3271e;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3rem;padding:4rem;text-align:center}
 #alarm[hidden]{display:none}
 #alarm h2{font-size:4rem;font-weight:800}
@@ -219,11 +233,13 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
   <div id="cal" class="week"></div>
 </main>
 <div id="side"><section id="quests" aria-label="Up for grabs"></section><section id="kids" aria-label="Chores"></section></div>
-<div id="dock" role="navigation" aria-label="Tools"><button id="rec"></button><button id="shop"></button><button id="tm"></button><button id="mode"></button></div>
+<div id="dock" role="navigation" aria-label="Tools"><button id="meal"></button><button id="rec"></button><button id="shop"></button><button id="memo"></button><button id="hq" hidden></button><button id="tm"></button><button id="mode"></button></div>
 <div id="sheet" role="dialog" aria-modal="true"></div>
+<div id="frame" hidden><div id="frametext"></div></div>
 <div id="alarm" role="alertdialog" aria-label="Chores that need doing" hidden></div>
 <div id="toast" role="status"></div>
 <script src="/common.js"></script>
+<script src="/wall-more.js"></script>
 <script>
 var S = null, view = "week", anchor = null, lastSeen = "", clockBase = 0, touched = 0, busy = {}, asking = 0;
 var sheet = null, timerEnds = [], audio = null, timerName = "Timer", firstVersion = "";
@@ -261,7 +277,7 @@ function load() {
     timerEnds = data.timers.map(function (t) { return { id: t.id, name: t.name, end: performance.now() + t.left * 1000 }; });
     applyTheme(S); drawClock(); drawStrip();
     var key = JSON.stringify([Object.assign({}, data, { now: 0, timers: 0 }), view, isoDay(span()[0]), isoDay(today()), isDark(S)]);
-    if (key !== lastSeen) { lastSeen = key; draw(); if (sheet && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) redrawSheet(); }
+    if (key !== lastSeen) { lastSeen = key; draw(); if (sheet && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName) && !(wheel && wheel.busy)) redrawSheet(); newBadges(); }
   });
 }
 function send(path, body) { return api(path, body).then(load); }
@@ -308,7 +324,7 @@ function draw() {
         var c = e.people.length ? who(e.people[0]).color : labelsOf(e).length ? labelsOf(e)[0].color : dark ? "#8b9ab5" : "#5a6781";
         return el("button", { className: "ev", style: { "--c": c, "--tint": splitFill(e.people.length ? e.people.map(function (p) { return who(p).color; }) : [c], dark ? "70" : "4d") }, onclick: function () { openEvent(e); } }, el("span", {}, times(e)), named(e),
           view === "week" && e.place && el("span", {}, e.place), view === "week" && faces(e.people.map(who)));
-      })));
+      }), view === "week" && dinnerChip(iso)));
   })(d);
   $("range").textContent = view === "month" ? MONTHS[month] + " " + (anchor || today()).getUTCFullYear()
     : MONTHS[r[0].getUTCMonth()].slice(0, 3) + " " + r[0].getUTCDate() + " to " + MONTHS[r[1].getUTCMonth()].slice(0, 3) + " " + r[1].getUTCDate();
@@ -317,6 +333,10 @@ function draw() {
   var need = S.shopping.filter(function (i) { return !i.done; }).length;
   dock("rec", "M4 11h16v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM2 11h20M9 3c-1 1.5 1 2.5 0 4M14 3c-1 1.5 1 2.5 0 4", "Recipes");
   dock("shop", "M3 4h3l2 11h10l2-8H7M10 20h.01M17 20h.01", "Shopping", need);
+  dock("meal", "M7 3v7a2 2 0 0 1-4 0V3M5 12v9M5 3v6M17 21v-7M17 14c-2.5 0-3.5-2-3.5-5.5S15 3 17 3z", "Meals");
+  dock("memo", "M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5", "Notes");
+  $("hq").hidden = !S.home;
+  dock("hq", "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V15h7v-1.1A6 6 0 0 0 12 3z", "Home", S.home && S.home.items.filter(function (i) { return i.wrong; }).length);
   dock("tm", "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2M9.5 2h5", "Timer");
   dock("mode", dark ? "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.7 1.7M17.3 17.3L19 19M5 19l1.7-1.7M17.3 6.7L19 5" : "M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z", dark ? "Light" : "Dark");
   setScene();
@@ -368,10 +388,10 @@ function drawKid(p) {
   var list = inOrder(S.chores.filter(function (c) { return c.person === p.id && c.today; }));
   var left = list.filter(function (c) { return !c.done; }).length, today = S.now.slice(0, 10);
   var waiting = S.requests.some(function (r) { return r.person === p.id; });
-  if (p.pics && p.kid) return el("div", { className: "kid", style: { "--c": p.color } }, bank(), el("div", { className: "list pics" }, list.length ? list.map(function (c) {
+  if (p.pics && p.kid) return el("div", { className: "kid", style: { "--c": p.color } }, bank(), goalBar(p), el("div", { className: "list pics" }, list.length ? list.map(function (c) {
     var pic = iconOf(c), when = { morning: "🌅", afternoon: "☀️", evening: "🌙" }[c.slot];
-    return el("button", { className: "pic" + (c.done ? " done" : ""), "aria-label": c.title, "aria-pressed": c.done, onclick: function () { tick(c); } },
-      when && el("i", { className: "when" }, when), el("span", { className: "emo n" + Math.min(3, glyphs(pic || "⭐").length) }, pic || "⭐"), el("span", { className: "t" }, c.title), c.quarters ? starRow(c.quarters) : null, c.done && el("i", { className: "yes" }, "✓"));
+    return el("button", { className: "pic" + (c.done ? c.pending ? " done wait" : " done" : ""), "aria-label": c.title, "aria-pressed": c.done, onclick: function () { tick(c); } },
+      when && el("i", { className: "when" }, when), el("span", { className: "emo n" + Math.min(3, glyphs(pic || "⭐").length) }, pic || "⭐"), el("span", { className: "t" }, c.title), c.quarters ? starRow(c.quarters) : null, c.done && el("i", { className: "yes" }, c.pending ? "⏳" : "✓"));
   }) : el("div", { className: "none" }, "Nothing to do today.")));
   function bank() {
     return el("button", { className: "bank", onclick: function () { if (p.kid) open(function () { return rewardSheet(p.id); }); } }, face(p),
@@ -382,20 +402,24 @@ function drawKid(p) {
   function part(kind, title) {
     var some = list.filter(function (c) { return (c.kind === "routine") === (kind === "routine"); });
     return some.length ? [el("h3", {}, title)].concat(some.map(function (c) {
-      var note = c.due < today && !c.done ? "Was due " + shortDay(c.due) : slotName(c);
-      return el("button", { className: "chore" + (c.done ? " done" : ""), "aria-pressed": c.done, onclick: function () { tick(c); } },
-        el("span", { className: "tick" }, c.done ? "✓" : ""), iconOf(c) && el("span", { className: "emo" }, iconOf(c)),
+      var note = c.pending ? "Waiting for a parent to check" : c.due < today && !c.done ? "Was due " + shortDay(c.due) : slotName(c);
+      return el("button", { className: "chore" + (c.done ? c.pending ? " done wait" : " done" : ""), "aria-pressed": c.done, onclick: function () { tick(c); } },
+        el("span", { className: "tick" }, c.pending ? "…" : c.done ? "✓" : ""), iconOf(c) && el("span", { className: "emo" }, iconOf(c)),
         el("span", { className: "t" }, c.title, note && el("small", {}, note)), p.kid && c.quarters ? [el("span", { className: "worth" }, stars(c.quarters)), starRow(c.quarters)] : null);
     })) : [];
   }
   return el("div", { className: "kid", style: { "--c": p.color } },
-    bank(),
+    bank(), p.kid && goalBar(p),
     el("div", { className: "list" }, list.length ? part("routine", "Routines").concat(part("chore", "Chores")) : el("div", { className: "none" }, "Nothing to do today.")));
 }
 function tick(c) {
   if (busy[c.id]) return;
   busy[c.id] = true;
-  send("toggle", { id: c.id, done: !c.done }).then(function () { if (!c.done) confetti(); }).catch(oops).then(function () { delete busy[c.id]; });
+  send("toggle", { id: c.id, done: !c.done }).then(function () {
+    if (c.done) return;
+    confetti(who(c.person).cheer);
+    if (S.chores.some(function (x) { return x.id === c.id && x.pending; })) toast("Nice work! A parent will check it.");
+  }).catch(oops).then(function () { delete busy[c.id]; });
 }
 function rewardSheet(pid) {
   var p = who(pid);
@@ -403,14 +427,16 @@ function rewardSheet(pid) {
   var free = p.balance - held;
   return [el("h2", {}, p.name + " has " + stars(p.balance) + " stars"),
     el("p", {}, held ? stars(held) + " are set aside until a parent says yes." : "Tap a reward to ask for it."),
+    el("button", { className: "chip", style: { "margin-bottom": "1.4rem" }, onclick: function () { open(function () { return badgeSheet(pid); }); } }, "🏅 See badges, " + p.badges.filter(function (b) { return b.got; }).length + " so far"),
     S.rewards.map(function (r) {
-      var ok = free >= r.quarters;
-      return el("button", { className: "reward", onclick: function () {
+      var ok = free >= r.quarters, aim = p.goal === r.id;
+      return [el("button", { className: "reward", onclick: function () {
         if (!ok) return toast(stars(r.quarters - free) + " more to go!");
         send("request", { person: pid, reward: r.id }).then(function () { shut(); toast("Asked! A parent can approve it on their phone."); }).catch(oops);
       } }, el("span", {}, (guessIcon(r.title) + " " + r.title).trim()), el("span", { className: "cost" }, stars(r.quarters), starIcon(4)),
         el("div", { className: "bar" }, el("i", { style: { width: Math.max(0, Math.min(100, 100 * free / r.quarters)) + "%" } })),
-        el("em", {}, ok ? "Ready to ask for" : stars(r.quarters - free) + " more to go"));
+        el("em", {}, ok ? "Ready to ask for" : stars(r.quarters - free) + " more to go")),
+        el("div", { className: "aim" }, chip(aim ? "⭐ Saving for this" : "Save for this", function () { send("goal", { person: pid, reward: aim ? null : r.id }).then(redrawSheet).catch(oops); }, aim))];
     })];
 }
 
@@ -418,7 +444,7 @@ function rewardSheet(pid) {
 function pretty(s) { var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (x < 10 ? "0" : "") + x; }
 function drawStrip() {
   var alerts = S && S.weather ? S.weather.alerts : [];
-  $("strip").replaceChildren.apply($("strip"), alerts.map(function (a) { return el("button", { className: "warn", onclick: function () { openSky(S.now.slice(0, 10)); } }, a.event); }).concat((S ? S.countdowns : []).slice(0, 4).map(function (e) {
+  $("strip").replaceChildren.apply($("strip"), moreStrip().concat(alerts.map(function (a) { return el("button", { className: "warn", onclick: function () { openSky(S.now.slice(0, 10)); } }, a.event); })).concat((S ? S.countdowns : []).slice(0, 4).map(function (e) {
     return el("button", { className: "count", onclick: function () { openEvent(e); } }, named(e), el("b", {}, howLong(e.left)));
   })).concat(timerEnds.map(function (t) {
     var left = Math.ceil((t.end - performance.now()) / 1000);
@@ -428,6 +454,7 @@ function drawStrip() {
       send("timer_stop", { id: t.id }).catch(oops);
     } }, t.name, el("b", {}, left > 0 ? pretty(left) : "Time's up"));
   })));
+  document.body.classList.toggle("busy", $("strip").children.length > 4);
 }
 /* Chores with an alert that weren't done in time take over the whole screen until someone deals with them. */
 var alarmKey = "", chimed = 0;
@@ -499,6 +526,7 @@ function townSheet() {
 
 /* Tap an event to see it and fill in the details. Only what was changed is sent. */
 function openEvent(e) {
+  if (e.feed) return open(function () { return [el("h2", {}, e.title), el("p", {}, shortDay(e.on) + ", " + times(e) + (e.place ? ". " + e.place : "")), e.notes && el("p", { style: { "white-space": "pre-wrap" } }, e.notes), el("p", {}, "From " + e.feed + ". Change it in that calendar.")]; });
   var was = { start: e.start || "", finish: e.finish || "", place: e.place || "", notes: e.notes || "", people: e.people.slice() };
   var now = Object.assign({}, was, { people: e.people.slice() }), d = parseDay(e.on);
   function field(tag, key, label, more) {
@@ -569,7 +597,7 @@ function skySheet() {
     el("div", { className: "skydays" }, w.days.map(function (x) {
       return el("button", { "aria-pressed": x === d, onclick: function () { skyDay = x.on; redrawSheet(); } }, x.on === today ? "Today" : DAYS[parseDay(x.on).getUTCDay()].slice(0, 3), wx(x.code, 1), el("span", {}, deg(x.high) + " / " + deg(x.low)));
     })),
-    el("div", { className: "facts", style: { "grid-template-columns": "repeat(" + (now ? 4 : 5) + ",1fr)" } }, fact("Rain or snow", d.rain + "%"), fact("Snow", inches(d.snow)), fact("Top gusts", Math.round(d.gust) + " mph"), fact("Sunrise", clock(d.sunrise.slice(11, 16))), fact("Sunset", clock(d.sunset.slice(11, 16))),
+    el("div", { className: "facts", style: { "grid-template-columns": "repeat(" + (now ? 4 : 5) + ",1fr)" } }, fact("Rain or snow", d.rain + "%"), fact("Snow", inches(d.snow)), fact("Top gusts", Math.round(d.gust) + " mph"), fact("Sunrise", clock(d.sunrise.slice(11, 16))), fact("Sunset", clock(d.sunset.slice(11, 16))), now && S.frost && S.frost.last && fact("Usual last frost", frostDay(S.frost.last)), now && S.frost && S.frost.first && fact("Usual first frost", frostDay(S.frost.first)),
       now && fact("Wind now", Math.round(w.now.wind) + " mph " + dirs[Math.round(w.now.from / 45) % 8]), now && fact("Moon", moon()),
       now && a !== null && fact("Air quality", Math.round(a) + (a <= 50 ? ", good" : a <= 100 ? ", moderate" : a <= 150 ? ", unhealthy for some" : ", unhealthy"))),
     el("div", { className: "hourly" }, hours.length ? hours.map(function (h) {
@@ -579,22 +607,25 @@ function skySheet() {
     }) : el("p", {}, "Hour by hour isn't available for this day yet."))];
 }
 
+var shown = null, SCROLLS = ".cook,.rgrid,.scrolls,.meals,.hourly";
 function open(fn) { sheet = fn; redrawSheet(); }
 function redrawSheet() {
   if (!sheet) return;
   var parts = sheet();
   if (!parts) return shut();
-  var old = $("sheet").firstChild, top = old ? old.scrollTop : 0;
+  var old = $("sheet").firstChild, same = old && shown === sheet, top = same ? old.scrollTop : 0, inner = same && old.querySelector(SCROLLS), deep = inner ? inner.scrollTop : 0;
+  shown = sheet;
   $("sheet").replaceChildren(el.apply(null, ["div", { className: sheet.full && (sheet !== skySheet || S.weather) ? "panel full" : "panel" }].concat(parts, [el("button", { className: "close", onclick: shut }, "Close")])));
   $("sheet").className = "show";
   $("sheet").firstChild.scrollTop = top;
+  inner = $("sheet").querySelector(SCROLLS); if (inner && deep) inner.scrollTop = deep;
 }
 function shut() { sheet = null; $("sheet").className = ""; $("sheet").replaceChildren(); }
-function confetti() {
+function confetti(cheer) {
   if (matchMedia("(prefers-reduced-motion: reduce)").matches || !document.body.animate) return;
-  var colors = ["#f2b01e", "#0f8f8c", "#d9573f", "#7a5bc7", "#3d83d1"], w = innerWidth, h = innerHeight;
+  var colors = ["#f2b01e", "#0f8f8c", "#d9573f", "#7a5bc7", "#3d83d1"], w = innerWidth, h = innerHeight, faces = cheer ? glyphs(cheer) : [];
   for (var i = 0; i < 36; i++) (function (b) {
-    b.style.background = colors[i % 5]; b.style.left = w / 2 + "px"; b.style.top = h * .62 + "px";
+    if (faces.length && i % 2) { b.className = "bit emobit"; b.textContent = faces[(i >> 1) % faces.length]; } else b.style.background = colors[i % 5]; b.style.left = w / 2 + "px"; b.style.top = h * .62 + "px";
     document.body.append(b);
     var x = (Math.random() - .5) * w * .9, y = -Math.random() * h * .45 - h * .08;
     b.animate([{ transform: "translate(0,0)", opacity: 1 }, { transform: "translate(" + x * .8 + "px," + y + "px) rotate(300deg)", opacity: 1, offset: .45 }, { transform: "translate(" + x + "px," + h * .4 + "px) rotate(800deg)", opacity: 0 }], { duration: 1300 + Math.random() * 600, easing: "ease-out" }).onfinish = function () { b.remove(); };
@@ -612,6 +643,9 @@ $("wk").onclick = function () { view = "week"; anchor = null; load().catch(oops)
 $("mo").onclick = function () { view = "month"; anchor = null; load().catch(oops); };
 $("tm").onclick = function () { timerName = "Timer"; open(timerSheet); };
 $("rec").onclick = function () { open(recipesSheet); };
+$("meal").onclick = function () { week(); open(mealsSheet); };
+$("memo").onclick = function () { openList = 0; open(notesSheet); };
+$("hq").onclick = function () { open(houseSheet); };
 $("shop").onclick = function () { open(shopSheet); };
 $("sky").onclick = function () { openSky(S.now.slice(0, 10)); };
 $("mode").onclick = function () { send("theme", { mode: isDark(S) ? "light" : "dark" }).catch(oops); };
@@ -664,11 +698,11 @@ function sceneKind() {
 }
 function setScene() {
   var body = document.body;
-  if (!S.backdrop) { if (scene.key) { scene.key = ""; body.className = ""; $("scene").replaceChildren(); } return; }
+  if (!S.backdrop) { if (scene.key) { scene.key = ""; body.classList.remove("photo", "dim"); $("scene").replaceChildren(); } return; }
   var kind = sceneKind(), list = [], day = Math.floor(Date.parse(S.now.slice(0, 10)) / 864e5);
   [kind].concat(KIN[kind]).some(function (k) { list = S.scenes.filter(function (s) { return s.kinds.indexOf(k) >= 0; }); return list.length; });
   var pick = list[day % list.length], key = pick ? pick.id : "drawn " + kind, night = S.weather ? !S.weather.now.day : kind === "night";
-  body.className = "photo" + (night && kind !== "night" && kind !== "sunset" ? " dim" : "");
+  body.classList.add("photo"); body.classList.toggle("dim", !!night && kind !== "night" && kind !== "sunset");
   if (key === scene.key) return;
   scene.key = key;
   if (!pick) return hang(paintScene(kind), 0);
@@ -742,7 +776,7 @@ function newBit(kind, w, h, anywhere) {
 }
 function drawFx(t) {
   requestAnimationFrame(drawFx);
-  if (t - fx.last < 32 || document.hidden) return;
+  if (t - fx.last < 32 || document.hidden || frame.on) return;
   var dt = Math.min(.1, (t - fx.last) / 1000), n = skyNow(), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   fx.last = t;
   var back = $("back"), front = $("front"), w = innerWidth, h = innerHeight;
