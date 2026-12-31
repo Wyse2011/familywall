@@ -6,46 +6,77 @@
 <title>Family Wall</title>
 <link rel="icon" href="/icon.svg">
 <style>
+@font-face{font-family:Figtree;src:url(/font.woff2) format("woff2");font-weight:300 900;font-display:swap}
 :root{--ink:#17233f;--on:#fff;--soft:#5a6781;--line:#d3dcea;--page:#e6edf6;--card:#fff;--now:#fff6dc;--nowink:#8a5a00;--empty:#dce3ee;--gold:#f2b01e;--sky:#3d83d1;--u:clamp(9px,1.18vmin,17px)}
 .dark{--ink:#edf2fb;--on:#111a2c;--soft:#a5b3cc;--line:#2c3a56;--page:#0d1423;--card:#18223a;--now:#2b2a2c;--nowink:#f5c65a;--empty:#33425f;--sky:#7db4f0}
 .dark{color-scheme:dark}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html{font-size:var(--u)}
-body{height:100vh;overflow:hidden;background:var(--page);color:var(--ink);font:1.6rem/1.3 "Nunito","Avenir Next","Segoe UI",Roboto,system-ui,sans-serif;user-select:none;-webkit-user-select:none;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:1.4rem;padding:2rem}
+body{height:100vh;overflow:hidden;background:var(--page);color:var(--ink);font:1.6rem/1.3 Figtree,"Avenir Next","Segoe UI",Roboto,system-ui,sans-serif;user-select:none;-webkit-user-select:none;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:1.5rem;padding:2.6rem 2.2rem 2rem}
 button,input,textarea{font:inherit;color:inherit}
 button{border:0;background:none;cursor:pointer;text-align:left}
 button:focus-visible,input:focus-visible{outline:.3rem solid var(--sky);outline-offset:.2rem}
-header{display:grid;grid-template-columns:auto 1fr auto;gap:1.4rem 2rem;align-items:end}
-#time{font-size:7.4rem;line-height:.9;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
-#time small{font-size:2.6rem;letter-spacing:0;font-weight:700;margin-left:.6rem;color:var(--soft)}
-#date{white-space:nowrap;font-size:2.6rem;font-weight:700;text-align:right;line-height:1.15}
-#range{color:var(--soft);font-size:1.8rem;font-weight:600;text-align:right}
-#sky{display:flex;align-items:center;gap:1rem;border-radius:1.4rem;padding:.2rem .6rem;justify-self:start}
-#sky .wx{width:6rem;height:6rem}#sky b{font-size:4.2rem;line-height:1;font-weight:800}
-#sky span{display:block;white-space:nowrap;color:var(--soft);font-weight:600;font-size:1.6rem}
-nav{grid-column:1/-1;display:flex;gap:.6rem;flex-wrap:wrap}
-nav i{flex:1}
-nav button,.chip{background:var(--card);border-radius:1.2rem;min-width:5.2rem;min-height:4.8rem;padding:0 1.5rem;font-weight:700;font-size:1.8rem;text-align:center}
-nav button[aria-pressed=true],.chip[aria-pressed=true]{background:var(--ink);color:var(--on)}
+/* Backdrop */
+#scene,#shade{position:fixed;left:0;top:0;width:100vw;height:100vh;overflow:hidden;z-index:-3;display:none}
+.photo #scene,.photo #shade{display:block}
+.shot{position:absolute;left:0;top:0;right:0;bottom:0;opacity:0;transition:opacity 2.5s;animation:breathe 90s ease-in-out infinite alternate}
+.shot.on{opacity:1}.shot>*{position:absolute;display:block}
+@keyframes breathe{to{transform:scale(1.05)}}
+#shade{z-index:-2;background:linear-gradient(rgba(8,16,34,.5),rgba(8,16,34,.12) 24%,rgba(8,16,34,.1) 60%,rgba(8,16,34,.45));transition:background-color 2s}
+.dim #shade{background-color:rgba(6,10,26,.42)}
+/* Frosted glass. The blur is baked into a small picture once, so it costs nothing while snow is falling. */
+.photo{--soft:#48556f;--empty:rgba(23,35,63,.2);--glass:rgba(250,252,255,.8);--line:rgba(23,35,63,.13);--now:rgba(255,205,92,.26);--tile:rgba(255,255,255,.6)}
+.dark .photo{--soft:#b4c0d6;--empty:rgba(255,255,255,.22);--glass:rgba(13,19,34,.66);--line:rgba(255,255,255,.12);--now:rgba(255,205,92,.12);--tile:rgba(255,255,255,.07)}
+#board,.kid,.quest,.count,#dock{background:var(--card);box-shadow:0 .4rem 1.6rem rgba(20,36,70,.08)}
+.photo #board,.photo .kid,.photo .quest,.photo .count,.photo #dock{background:linear-gradient(var(--glass),var(--glass)),var(--blur,none) 0 0/100vw 100vh no-repeat fixed;box-shadow:0 1.4rem 4rem rgba(4,10,26,.28),inset 0 0 0 1px rgba(255,255,255,.28)}
+.dark .photo #board,.dark .photo .kid,.dark .photo .quest,.dark .photo .count,.dark .photo #dock{box-shadow:0 1.4rem 4rem rgba(0,0,0,.4),inset 0 0 0 1px rgba(255,255,255,.1)}
+.photo .quest{box-shadow:0 .4rem 1.2rem rgba(4,10,26,.22),inset 0 0 0 1px rgba(255,255,255,.28)!important}.dark .photo .quest{box-shadow:0 .4rem 1.2rem rgba(0,0,0,.35),inset 0 0 0 1px rgba(255,255,255,.1)!important}
+header{display:grid;grid-template-columns:1fr auto;align-items:start;gap:2rem;padding:0 .8rem;min-height:12rem}
+.photo header{min-height:24rem}
+.photo header,.photo #quests h2{color:#fff;text-shadow:0 .1rem .3rem rgba(4,10,26,.45),0 .4rem 2.4rem rgba(4,10,26,.5)}
+#time{font-size:13.6rem;line-height:.86;font-weight:300;letter-spacing:-.045em;margin-left:-.4rem}
+#time small{font-size:3rem;letter-spacing:0;font-weight:500;margin-left:1rem;opacity:.85}
+#date{font-size:3.1rem;font-weight:600;line-height:1.15;margin-top:1.4rem;letter-spacing:-.01em}
+#sky{color:inherit;text-align:right;text-shadow:inherit;border-radius:1.6rem;padding:.2rem .4rem}
+#sky .big{display:flex;align-items:center;justify-content:flex-end;gap:1rem;background:none;padding:0;margin:0;width:auto;color:inherit}
+#sky .wx{width:8.4rem;height:8.4rem;filter:drop-shadow(0 .3rem .8rem rgba(4,10,26,.35))}.photo #sky .wx .cloud{fill:#eef3fb}.photo #sky .wx .moon{fill:#fff}
+#sky b{font-size:9.4rem;line-height:.9;font-weight:300;letter-spacing:-.05em}
+#sky span{display:block;white-space:nowrap;font-weight:600;font-size:2.1rem;line-height:1.4}
+.chip{background:var(--card);border-radius:1.2rem;min-width:5.2rem;min-height:4.8rem;padding:0 1.5rem;font-weight:700;font-size:1.8rem;text-align:center}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--on)}
 .fx{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none}#back{z-index:-1}#front{z-index:1}
-nav button{padding:0 1.15rem;font-size:1.7rem}
+/* Calendar card */
+#board{border-radius:2.6rem;overflow:hidden;display:grid;grid-template-rows:auto minmax(0,1fr);min-height:0}
+#board nav{display:flex;align-items:center;gap:.5rem;padding:1rem 1.2rem .9rem 2rem;border-bottom:1px solid var(--line)}
+#range{font-size:2.5rem;font-weight:700;letter-spacing:-.015em;flex:1;white-space:nowrap}
+#board nav button{min-width:4.4rem;min-height:4.2rem;padding:0 1.3rem;border-radius:1.2rem;font-weight:700;font-size:1.7rem;text-align:center}
+#prev,#next{font-size:2.6rem!important;line-height:1}
+.seg{display:flex;background:var(--line);border-radius:1.4rem;padding:.35rem;margin-left:.8rem}
+.seg button{min-height:3.7rem!important;border-radius:1.1rem!important}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--on)}
+/* Dock */
+#dock{display:flex;justify-content:space-around;border-radius:2.6rem;padding:.9rem 1.2rem}
+#dock button{position:relative;display:flex;flex-direction:column;align-items:center;gap:.35rem;min-width:12rem;padding:.6rem 1rem;border-radius:1.6rem;font-weight:600;font-size:1.5rem}
+#dock button:active{background:var(--line)}
+#dock svg{width:3.2rem;height:3.2rem;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+#dock em{position:absolute;top:.1rem;left:calc(50% + .7rem);min-width:2.2rem;height:2.2rem;padding:0 .5rem;border-radius:1.1rem;background:#d6402f;color:#fff;font-style:normal;font-size:1.35rem;font-weight:700;line-height:2.2rem;text-align:center}
 #strip{display:flex;gap:1rem;flex-wrap:wrap}
 #strip:empty{display:none}
 .timer{background:var(--sky);color:#fff;border-radius:1.4rem;padding:.8rem 1.8rem;font-size:2rem;font-weight:700;display:flex;gap:1.2rem;align-items:center}
 .dark .timer{color:#0d1423}
 .timer b{font-size:2.8rem;font-variant-numeric:tabular-nums}
-.count{background:var(--card);border-radius:1.4rem;padding:.8rem 1.6rem;font-size:1.9rem;font-weight:700;display:flex;gap:1rem;align-items:center}.count b{color:var(--sky);font-size:2.3rem;font-weight:800;white-space:nowrap}
+.count{border-radius:1.6rem;padding:.8rem 1.6rem;font-size:1.9rem;font-weight:700;display:flex;gap:1rem;align-items:center}.count b{color:var(--sky);font-size:2.3rem;font-weight:800;white-space:nowrap}
 .timer.ring{background:#c93a2b;color:#fff}
 .warn{background:#f7c948;color:#3b2a00;border-radius:1.4rem;padding:.8rem 1.8rem;font-size:1.9rem;font-weight:700}
-#cal{background:var(--card);border-radius:2rem;overflow:hidden;display:grid;min-height:0}
+#cal{overflow:hidden;display:grid;min-height:0}
 #cal.week{grid-template-columns:repeat(7,minmax(0,1fr))}
 #cal.month{grid-template-columns:repeat(7,minmax(0,1fr));grid-auto-rows:minmax(0,1fr)}
-.day{border-left:1px solid var(--line);padding:1.2rem .7rem;overflow:hidden;min-width:0}
+.day{border-left:1px solid var(--line);padding:1.1rem .7rem;overflow:hidden auto;scrollbar-width:none;min-width:0}.day::-webkit-scrollbar{display:none}
 .day:nth-child(7n+1){border-left:0}
 .month .day{border-top:1px solid var(--line);padding:.6rem}
 .month .day:nth-child(-n+7){border-top:0}
 .dname{font-size:1.5rem;font-weight:700;color:var(--soft)}
-.dnum{font-size:3.2rem;font-weight:800;line-height:1.1;margin-bottom:.6rem;font-variant-numeric:tabular-nums}
+.dnum{font-size:3.4rem;font-weight:700;letter-spacing:-.02em;line-height:1.1;margin-bottom:.6rem;font-variant-numeric:tabular-nums}
 .month .dnum{font-size:1.9rem;margin-bottom:.3rem}
 button.dwx{width:100%;border-radius:.8rem}
 .dwx{display:flex;align-items:center;gap:.3rem;font-weight:700;font-size:1.6rem;margin-bottom:.9rem;min-height:3.6rem}
@@ -54,21 +85,22 @@ button.dwx{width:100%;border-radius:.8rem}
 html:not(.dark) .wx .moon{fill:#7d8db0}
 .today{background:var(--now)}.today .dnum{color:var(--nowink)}
 .other{opacity:.45}
-.ev{display:block;width:100%;border-radius:.9rem;padding:.6rem .5rem .6rem .6rem;margin-bottom:.7rem;background:var(--tint);border-left:.5rem solid var(--c);font-weight:700;font-size:1.45rem;line-height:1.2;overflow-wrap:anywhere}
+.ev{display:block;width:100%;border-radius:1.1rem;padding:.6rem .5rem .6rem .6rem;margin-bottom:.7rem;background:var(--tint);border-left:.5rem solid var(--c);font-weight:700;font-size:1.45rem;line-height:1.2;overflow-wrap:anywhere}
 .ev span{display:block;font-size:1.35rem;font-weight:600;opacity:.8}
 .ev .faces{display:flex;justify-content:flex-end;margin-top:.4rem;opacity:1}.ev .face{width:2.9rem;height:2.9rem;font-size:1.4rem;background-color:var(--c);border:.2rem solid var(--c);box-shadow:0 0 0 .15rem var(--card);margin-left:-.9rem}
 .month .ev{font-size:1.2rem;padding:.2rem .5rem;margin-bottom:.3rem;border-left-width:.35rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .month .ev span{display:none}
-#side{display:grid;grid-template-rows:auto minmax(0,1fr);gap:1.4rem;min-height:0;max-height:58vh}
+#board.month~#side{max-height:27vh}
+#side{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr);min-width:0;gap:1.4rem;min-height:0;max-height:41vh}
 #quests:empty{display:none}
 #quests h2{font-size:2rem;margin-bottom:.7rem}
-.qs{display:grid;grid-template-columns:repeat(auto-fit,minmax(20rem,1fr));gap:.9rem}
-.quest{background:var(--card);border-radius:1.4rem;padding:1rem 1.3rem;min-height:6.4rem;font-weight:700;font-size:1.8rem;line-height:1.2;display:flex;align-items:center;gap:.8rem;border:.25rem dashed var(--gold)}
+.qs{display:flex;gap:1rem;overflow-x:auto;scrollbar-width:none;margin:0 -2.2rem -1.6rem;padding:0 2.2rem 1.6rem;scroll-snap-type:x proximity;scroll-padding:0 2.2rem}.qs::-webkit-scrollbar{display:none}
+.quest{flex:1 0 24.5rem;max-width:40rem;scroll-snap-align:start;border-radius:1.8rem;padding:1rem 1.4rem;min-height:6.4rem;font-weight:700;font-size:1.8rem;line-height:1.2;display:flex;align-items:center;gap:.8rem;border:0}
 .quest>span{flex:1;min-width:0}.quest em{display:block;font-style:normal;font-size:1.4rem;color:var(--soft);font-weight:600}
-.quest.taken{border-style:solid;border-color:var(--c)}
-.quest.over{border-color:transparent;opacity:.6}
+.quest.taken{outline:.3rem solid var(--c);outline-offset:-.3rem}
+.quest.over{opacity:.62}
 #kids{display:grid;grid-template-columns:repeat(auto-fit,minmax(28rem,1fr));gap:1.4rem;min-height:0}
-.kid{background:var(--card);border-radius:2rem;overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.kid{border-radius:2.4rem;overflow:hidden;display:flex;flex-direction:column;min-height:0}
 .bank{display:flex;align-items:center;justify-content:space-between;width:100%;background:var(--c);color:#fff;padding:1.2rem 1.8rem}
 .bank .name{font-size:2.8rem;font-weight:800;line-height:1.1}
 .bank .left{font-size:1.5rem;font-weight:600}
@@ -80,7 +112,7 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
 .list h3{font-size:1.5rem;color:var(--soft);padding:.6rem 1rem 0}
 .chore small{display:block;font-size:1.4rem;font-weight:600;color:var(--soft)}.emo{font-size:2.8rem;line-height:1;flex:none}
 .pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(11.5rem,1fr));gap:.8rem;align-content:start}
-.pic{position:relative;background:var(--page);border:.3rem solid var(--c);border-radius:1.6rem;padding:.9rem .4rem .7rem;display:flex;flex-direction:column;align-items:center;gap:.5rem;min-height:13rem;text-align:center}
+.pic{position:relative;background:var(--tile,var(--page));border:.3rem solid var(--c);border-radius:1.6rem;padding:.9rem .4rem .7rem;display:flex;flex-direction:column;align-items:center;gap:.5rem;min-height:13rem;text-align:center}
 .pic .emo{font-size:5.6rem!important;line-height:1.05;white-space:nowrap}.pic .n2{font-size:4.4rem!important}.pic .n3{font-size:3.1rem!important;line-height:1.8}
 .pic .t{font-size:1.4rem;font-weight:700;line-height:1.15;flex:1}.pic .star{width:2rem;height:2rem}
 .pic .when{position:absolute;top:.3rem;left:.5rem;font-style:normal;font-size:1.7rem}
@@ -142,11 +174,12 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
 .hr{display:grid;grid-template-columns:7rem 3.4rem 1fr 6rem 11rem 7rem 9rem;gap:1.1rem;align-items:center;border-top:1px solid var(--line);font-size:1.9rem;max-height:7rem}
 .hr .wx{width:3.4rem;height:3.4rem}.hr span{font-size:1.6rem;font-weight:600;color:var(--soft)}.hr .num{text-align:right}.hr .wet{color:var(--sky);font-weight:700}.hr .what{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 @media (orientation:landscape){
- body{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}
- header,#strip{grid-column:1/-1}
- #cal,#side{grid-row:3}
- #side{max-height:none}
- .qs{grid-template-columns:repeat(2,minmax(0,1fr))}.quest{min-height:5rem;padding:.7rem 1rem;font-size:1.6rem}
+ body{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto}
+ header,#strip,#dock{grid-column:1/-1}
+ #board,#side{grid-row:3}
+ .photo header{min-height:14rem}#time{font-size:10rem}
+ #side,#board.month~#side{max-height:none}
+ .quest{min-height:5rem;padding:.7rem 1rem;font-size:1.6rem}
  #kids{grid-template-columns:repeat(auto-fit,minmax(22rem,1fr))}
  .chore{min-height:5.2rem;font-size:1.9rem;gap:.8rem;padding:.4rem .6rem}.tick{width:3.4rem;height:3.4rem}.star{width:2.6rem;height:2.6rem}.worth{font-size:1.7rem}
 }
@@ -163,32 +196,30 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
 .several .due{display:grid;grid-template-columns:auto 1fr auto;text-align:left;background:rgba(0,0,0,.16);border-radius:2.4rem;padding:1.8rem 2.4rem;gap:.4rem 2.4rem}
 .several .due .emo{font-size:7rem;grid-row:1/3}.several .due b{font-size:3.8rem;align-self:end}.several .due span.whose{font-size:2.1rem;align-self:start}.several .due button{grid-column:3;grid-row:1/3;font-size:2.5rem;padding:1.6rem 3rem}
 @keyframes nudge{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg) scale(1.05)}}
-@media (prefers-reduced-motion:reduce){#toast{transition:none}.due .emo{animation:none}}
+@media (prefers-reduced-motion:reduce){#toast,.shot{transition:none}.shot{animation:none}.due .emo{animation:none}}
 </style>
 </head>
 <body>
 <canvas id="back" class="fx" aria-hidden="true"></canvas>
 <canvas id="front" class="fx" aria-hidden="true"></canvas>
+<div id="scene" aria-hidden="true"></div><div id="shade" aria-hidden="true"></div>
 <header>
-  <div id="time"></div>
+  <div><div id="time"></div><div id="date"></div></div>
   <button id="sky" hidden></button>
-  <div style="grid-column:3"><div id="date"></div><div id="range"></div></div>
+</header>
+<div id="strip" aria-live="polite"></div>
+<main id="board">
   <nav>
+    <div id="range"></div>
     <button id="prev" aria-label="Earlier">‹</button>
     <button id="now">Today</button>
     <button id="next" aria-label="Later">›</button>
-    <button id="wk" aria-pressed="true">Week</button>
-    <button id="mo" aria-pressed="false">Month</button>
-    <i></i>
-    <button id="rec">Recipes</button>
-    <button id="tm">Timer</button>
-    <button id="shop">Shopping</button>
-    <button id="mode">Dark</button>
+    <div class="seg"><button id="wk" aria-pressed="true">Week</button><button id="mo" aria-pressed="false">Month</button></div>
   </nav>
-</header>
-<div id="strip" aria-live="polite"></div>
-<main id="cal" class="week"></main>
+  <div id="cal" class="week"></div>
+</main>
 <div id="side"><section id="quests" aria-label="Up for grabs"></section><section id="kids" aria-label="Chores"></section></div>
+<div id="dock" role="navigation" aria-label="Tools"><button id="rec"></button><button id="shop"></button><button id="tm"></button><button id="mode"></button></div>
 <div id="sheet" role="dialog" aria-modal="true"></div>
 <div id="alarm" role="alertdialog" aria-label="Chores that need doing" hidden></div>
 <div id="toast" role="status"></div>
@@ -264,7 +295,7 @@ function deg(n) { return Math.round(n) + "°"; }
 
 function draw() {
   var r = span(), cal = $("cal"), t = isoDay(today()), d, month = (anchor || today()).getUTCMonth(), dark = isDark(S), w = S.weather;
-  cal.className = view;
+  cal.className = view; $("board").className = view;
   cal.replaceChildren();
   for (d = r[0]; d <= r[1]; d = addDays(d, 1)) (function (d) {
     var iso = isoDay(d), fc = view === "week" && w && w.days.find(function (x) { return x.on === iso; });
@@ -284,15 +315,26 @@ function draw() {
   $("wk").setAttribute("aria-pressed", view === "week");
   $("mo").setAttribute("aria-pressed", view === "month");
   var need = S.shopping.filter(function (i) { return !i.done; }).length;
-  $("shop").textContent = "Shopping" + (need ? " · " + need : "");
-  $("mode").textContent = dark ? "Light" : "Dark";
+  dock("rec", "M4 11h16v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM2 11h20M9 3c-1 1.5 1 2.5 0 4M14 3c-1 1.5 1 2.5 0 4", "Recipes");
+  dock("shop", "M3 4h3l2 11h10l2-8H7M10 20h.01M17 20h.01", "Shopping", need);
+  dock("tm", "M12 21a8 8 0 1 0 0-16 8 8 0 0 0 0 16zM12 9v4l2.5 2M9.5 2h5", "Timer");
+  dock("mode", dark ? "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.7 1.7M17.3 17.3L19 19M5 19l1.7-1.7M17.3 6.7L19 5" : "M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5z", dark ? "Light" : "Dark");
+  setScene();
   $("sky").hidden = false;
   if (!w) $("sky").replaceChildren(el("span", {}, !S.town ? "Set up weather" : S.weatherFailed ? "Weather can't load" : "Getting weather…"));
-  if (w) $("sky").replaceChildren(wx(w.now.code, w.now.day), el("b", {}, deg(w.now.temp)), el("div", {}, el("span", {}, sky(w.now.code)), el("span", {}, "Feels " + deg(w.now.feels))));
+  if (w) {
+    var td = w.days.find(function (x) { return x.on === t; });
+    $("sky").replaceChildren(el("div", { className: "big" }, wx(w.now.code, w.now.day), el("b", {}, deg(w.now.temp))), el("span", {}, sky(w.now.code) + ", feels " + deg(w.now.feels)), td ? el("span", {}, "High " + deg(td.high) + "  Low " + deg(td.low)) : "");
+  }
   var cards = S.people.filter(function (p) { return p.kid || S.chores.some(function (c) { return c.person === p.id && c.today; }); });
   $("kids").className = cards.length > 2 ? "many" : "";
   $("quests").replaceChildren.apply($("quests"), S.quests.length && kids().length ? [el("h2", {}, "Up for grabs"), el("div", { className: "qs" }, S.quests.map(drawQuest))] : []);
   $("kids").replaceChildren.apply($("kids"), cards.length ? cards.map(drawKid) : [el("div", { className: "kid" }, el("div", { className: "none" }, "Open this address on your phone with /phone on the end to add your kids."))]);
+}
+function dock(id, path, name, count) {
+  var ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
+  s.setAttribute("viewBox", "0 0 24 24"); s.setAttribute("aria-hidden", "true"); p.setAttribute("d", path); s.appendChild(p);
+  $(id).replaceChildren.apply($(id), [s, name].concat(count ? [el("em", {}, String(count))] : []));
 }
 function drawQuest(q) {
   var c = q.who[0], over = c && c.done;
@@ -587,17 +629,18 @@ document.addEventListener("pointerdown", function () {
 var fx = { kind: "", bits: [], last: 0, bank: 0, flash: 0, next: 0 };
 function wet(code) { return code >= 51; }
 /* What it's doing now or, if it's dry, what's still on the way today. */
-function skyNow() {
+function skyNow() { return S && S.effects ? conditions(true) : null; }
+function conditions(preview) {
   var w = S && S.weather, day = S && S.now.slice(0, 10);
-  if (!w || !S.effects) return null;
-  if (sheet === skySheet && skyDay !== day) { var d = w.days.find(function (x) { return x.on === skyDay; }); if (d) return { code: d.code, day: 1 }; }
+  if (!w) return null;
+  if (preview && sheet === skySheet && skyDay !== day) { var d = w.days.find(function (x) { return x.on === skyDay; }); if (d) return { code: d.code, day: 1 }; }
   if (wet(w.now.code)) return w.now;
   var later = w.hours.find(function (h) { return h.t.slice(0, 10) === day && h.t.slice(0, 13) >= S.now.slice(0, 13) && wet(h.code) && h.rain >= 40; });
   return later ? { code: later.code, day: w.now.day } : w.now;
 }
 function skyKind(n) {
   var c = n.code;
-  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return ["snow", c === 71 || c === 77 || c === 85 ? 70 : c === 73 ? 120 : 190];
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return ["snow", c === 71 || c === 77 || c === 85 ? 90 : c === 73 ? 170 : 260];
   if (c >= 95) return ["storm", 170];
   if (c >= 51) return ["rain", c <= 55 || c === 61 || c === 80 ? 70 : c === 65 || c === 82 ? 200 : 130];
   if (c === 45 || c === 48) return ["fog", 0];
@@ -605,10 +648,97 @@ function skyKind(n) {
   if (c === 2) return [n.day ? "part" : "partnight", 0];
   return [n.day ? "sun" : "night", 0];
 }
+/* ---- Backdrop: a photo that suits the weather, the season and the time of day ---- */
+var KIN = { snow: ["wcloud", "wsun"], wcloud: ["snow", "wsun"], wsun: ["wcloud", "snow"], wnight: ["night"], night: ["wnight"], sunset: ["sun"], rain: ["fog", "storm"], storm: ["rain", "cloud"], fog: ["rain", "cloud"], cloud: ["storm", "fog"], fall: ["sun"], sun: ["cloud"] };
+var scene = { key: "" };
+function sceneKind() {
+  var w = S.weather, month = +S.now.slice(5, 7), hour = +S.now.slice(11, 13), winter = month > 10 || month < 4, n = conditions(false);
+  var cold = w ? w.now.temp <= 36 || (winter && w.now.temp < 50) : winter;
+  if (!n) return hour < 7 || hour >= 18 ? "night" : cold ? "wsun" : "sun";
+  var kind = skyKind(n)[0], today = w.days.find(function (d) { return d.on === S.now.slice(0, 10); }), now = Date.parse(S.now + "Z");
+  function near(t, before, after) { var gap = (now - Date.parse(t + ":00Z")) / 6e4; return gap > -before && gap < after; }
+  if (kind === "snow" || kind === "rain" || kind === "storm" || kind === "fog") return kind;
+  if (today && kind !== "cloud" && (near(today.sunset, 45, 25) || near(today.sunrise, 25, 35))) return "sunset";
+  if (!w.now.day) return cold && kind === "cloud" ? "wnight" : "night";
+  return kind === "cloud" ? (cold ? "wcloud" : "cloud") : cold ? "wsun" : month === 9 || month === 10 ? "fall" : "sun";
+}
+function setScene() {
+  var body = document.body;
+  if (!S.backdrop) { if (scene.key) { scene.key = ""; body.className = ""; $("scene").replaceChildren(); } return; }
+  var kind = sceneKind(), list = [], day = Math.floor(Date.parse(S.now.slice(0, 10)) / 864e5);
+  [kind].concat(KIN[kind]).some(function (k) { list = S.scenes.filter(function (s) { return s.kinds.indexOf(k) >= 0; }); return list.length; });
+  var pick = list[day % list.length], key = pick ? pick.id : "drawn " + kind, night = S.weather ? !S.weather.now.day : kind === "night";
+  body.className = "photo" + (night && kind !== "night" && kind !== "sunset" ? " dim" : "");
+  if (key === scene.key) return;
+  scene.key = key;
+  if (!pick) return hang(paintScene(kind), 0);
+  var img = new Image();
+  img.alt = "";
+  img.onload = function () { if (scene.key === key) hang(img, pick.lift); };
+  img.onerror = function () { if (scene.key === key) hang(paintScene(kind), 0); };
+  img.src = "/scene/" + pick.id + ".jpg";
+}
+function hang(src, lift) {
+  var W = innerWidth, H = innerHeight, sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height, k = Math.max(W / sw, H * (1 + lift / 100) / sh);
+  var w = sw * k, h = sh * k, x = (W - w) / 2, y = -Math.min(h - H, H * lift / 100), shot = el("div", { className: "shot" }, src);
+  src.style.cssText = "left:" + x + "px;top:" + y + "px;width:" + w + "px;height:" + h + "px";
+  /* A small blurred copy in exactly the same position is what shows through the glass. */
+  var small = el("canvas", { width: 135, height: Math.round(135 * H / W) }), c = small.getContext("2d"), z = 135 / W;
+  c.drawImage(src, x * z, y * z, w * z, h * z);
+  if ("filter" in c) { c.filter = "blur(4px) saturate(1.35)"; c.drawImage(src, x * z, y * z, w * z, h * z); }
+  document.documentElement.style.setProperty("--blur", "url(" + small.toDataURL("image/jpeg", .85) + ")");
+  $("scene").append(shot);
+  requestAnimationFrame(function () { requestAnimationFrame(function () { shot.className = "shot on"; }); });
+  setTimeout(function () { while ($("scene").firstChild && $("scene").lastChild !== $("scene").firstChild) $("scene").firstChild.remove(); }, 2700);
+}
+/* Drawn mountains, for before the photos have been downloaded or when there's no internet. */
+function paintScene(kind) {
+  var P = { snow: ["#7f95b5", "#dbe5f1", "#c3d1e3", "#93a9c6", "#5f7898", "#2c415f"], wcloud: ["#8794ab", "#d5dce7", "#bcc8d9", "#8fa1bb", "#5d728f", "#2b3d58"], wsun: ["#3f7fc4", "#d8e9f8", "#c2d6ec", "#8fb0d4", "#577ba6", "#26426a"],
+    wnight: ["#0b1330", "#33456f", "#2f4068", "#223154", "#182440", "#0b1326"], night: ["#0a1028", "#3a3f72", "#303765", "#222a50", "#171e3b", "#0a0f22"], sunset: ["#4a4a86", "#f3a583", "#c07f94", "#8a5f86", "#53436c", "#241f3f"],
+    rain: ["#57677d", "#a9b7c4", "#8b9dab", "#667c8b", "#43595f", "#1f3236"], storm: ["#2e3548", "#7c8596", "#626d80", "#475166", "#2f394b", "#151c2a"], fog: ["#9fabb6", "#dbe0e4", "#c5cdd3", "#a6b2ba", "#7f8f97", "#4b5c62"],
+    cloud: ["#6f88a6", "#cfdbe6", "#a5b9c6", "#77939c", "#4a6c68", "#213f3b"], fall: ["#4d8cc4", "#f3e3c6", "#c9b9a0", "#a88c5c", "#8a6330", "#3d3116"], sun: ["#2f83cf", "#cfe8fa", "#a8c8dc", "#74a3ad", "#447a63", "#1c4735"] }[kind];
+  var W = 1080, H = 1920, v = el("canvas", { width: W, height: H }), c = v.getContext("2d"), seed = 7, g = c.createLinearGradient(0, 0, 0, H * .62), i, x, y;
+  function rnd() { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }
+  g.addColorStop(0, P[0]); g.addColorStop(1, P[1]); c.fillStyle = g; c.fillRect(0, 0, W, H);
+  if (kind === "night" || kind === "wnight") for (i = 0; i < 420; i++) { c.fillStyle = "rgba(255,255,255," + (.2 + .8 * rnd()) + ")"; c.beginPath(); c.arc(rnd() * W, rnd() * H * .45, .5 + 1.6 * rnd() * rnd(), 0, 7); c.fill(); }
+  if (kind === "sunset" || kind === "sun" || kind === "wsun" || kind === "fall") { g = c.createRadialGradient(W * .7, H * .2, 0, W * .7, H * .2, W * .6); g.addColorStop(0, "rgba(255,244,214,.85)"); g.addColorStop(1, "rgba(255,244,214,0)"); c.fillStyle = g; c.fillRect(0, 0, W, H * .6); }
+  /* Ridges get their jagged outline by splitting each slope in two again and again. */
+  function ridge(level, tall, rough) {
+    var pts = [level + rnd() * tall * .4, level - tall * (.6 + .4 * rnd()), level + rnd() * tall * .3, level - tall * (.3 + .6 * rnd()), level + rnd() * tall * .4];
+    for (var gap = tall * rough; pts.length < 600; gap *= .56) { var next = []; for (var n = 0; n < pts.length - 1; n++) next.push(pts[n], (pts[n] + pts[n + 1]) / 2 + (rnd() - .5) * gap); next.push(pts[pts.length - 1]); pts = next; }
+    return pts;
+  }
+  var white = "snow wcloud wsun wnight sunset".indexOf(kind) >= 0;
+  [[.3, .13, .5], [.4, .15, .55], [.54, .12, .5], [.7, .08, .4]].forEach(function (r, n) {
+    var pts = ridge(H * r[0], H * r[1], r[2]), step = W / (pts.length - 1), top = Math.min.apply(null, pts);
+    g = c.createLinearGradient(0, top, 0, top + H * .34); g.addColorStop(0, P[n + 2]); g.addColorStop(1, n < 3 ? P[n + 2] + "cc" : P[5]);
+    c.beginPath(); c.moveTo(0, H); pts.forEach(function (p, m) { c.lineTo(m * step, p); }); c.lineTo(W, H); c.closePath(); c.fillStyle = g; c.fill();
+    if (white && n < 3) {
+      /* A snow cap: from the outline down to a softer, wavier line that thins out toward the valleys. */
+      var low = pts.map(function (p, m) { for (var sum = 0, q = -14; q <= 14; q++) sum += pts[Math.max(0, Math.min(pts.length - 1, m + q))]; sum /= 29; var up = Math.max(0, H * r[0] - sum); return Math.max(p, sum + up * (.62 + .2 * Math.sin(m * .07 + n * 2) + .13 * Math.sin(m * .23 + n) + .1 * Math.sin(m * .61)) - 6); });
+      g = c.createLinearGradient(0, top, 0, H * r[0]); g.addColorStop(0, "rgba(255,255,255," + (kind === "wnight" ? .42 : .95 - n * .12) + ")"); g.addColorStop(1, "rgba(255,255,255,.05)");
+      c.beginPath(); pts.forEach(function (p, m) { c.lineTo(m * step, p); }); for (var m = pts.length - 1; m >= 0; m--) c.lineTo(m * step, low[m]); c.closePath(); c.fillStyle = g; c.fill();
+    }
+    g = c.createLinearGradient(0, H * r[0], 0, H * (r[0] + .16)); g.addColorStop(0, "rgba(255,255,255,0)"); g.addColorStop(.6, "rgba(255,255,255," + (kind === "fog" ? .5 : kind.indexOf("night") >= 0 ? .03 : .16) + ")"); g.addColorStop(1, "rgba(255,255,255,0)"); c.fillStyle = g; c.fillRect(0, H * r[0], W, H * .16);
+  });
+  for (i = 0; i < 260; i++) {
+    x = rnd() * W; y = H * (.74 + .24 * i / 260); var size = 26 + 70 * i / 260 * (.6 + .6 * rnd());
+    c.fillStyle = P[5]; for (var t = 0; t < 5; t++) { var wide = size * (.1 + .075 * t), at = y - size + t * size * .2; c.beginPath(); c.moveTo(x, at - size * .12); c.lineTo(x - wide, at + size * .2); c.lineTo(x + wide, at + size * .2); c.fill(); }
+  }
+  return v;
+}
+window.addEventListener("resize", function () { scene.key = ""; if (S) setScene(); });
+/* One soft snowflake, drawn once and reused at every size. The faint blue edge keeps it visible on white. */
+var flake = (function () {
+  var v = el("canvas", { width: 64, height: 64 }), c = v.getContext("2d"), g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, "#fff"); g.addColorStop(.42, "rgba(255,255,255,.96)"); g.addColorStop(.62, "rgba(214,228,248,.6)"); g.addColorStop(.8, "rgba(112,146,198,.2)"); g.addColorStop(1, "rgba(112,146,198,0)");
+  c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+  return v;
+})();
 function newBit(kind, w, h, anywhere) {
-  var z = .4 + Math.random() * .6;
-  return kind === "snow" ? { x: Math.random() * w, y: anywhere ? Math.random() * h : -10, r: 1.5 + 3.5 * z * z, v: 25 + 45 * z, s: Math.random() * 7, a: .35 + .5 * z }
-    : { x: Math.random() * w * 1.1, y: anywhere ? Math.random() * h : -30, r: 10 + 16 * z, v: 620 + 420 * z, a: .15 + .3 * z };
+  var z = Math.random(), close = Math.random() < .05;
+  return kind === "snow" ? { x: Math.random() * w, y: anywhere ? Math.random() * h : -30, r: close ? 9 + 8 * z : 2 + 4.5 * z * z, v: close ? 95 + 40 * z : 26 + 52 * z, s: Math.random() * 7, a: close ? .4 : .5 + .5 * z }
+    : { x: Math.random() * w * 1.150, y: anywhere ? Math.random() * h : -60, r: 16 + 34 * z, v: 900 + 700 * z, a: .12 + .3 * z };
 }
 function drawFx(t) {
   requestAnimationFrame(drawFx);
@@ -619,13 +749,22 @@ function drawFx(t) {
   if (back.width !== w || back.height !== h) { back.width = front.width = w; back.height = front.height = h; fx.bits = []; }
   var b = back.getContext("2d"), f = front.getContext("2d"), what = n ? skyKind(n) : ["", 0], kind = what[0], dark = document.documentElement.className === "dark";
   b.clearRect(0, 0, w, h); f.clearRect(0, 0, w, h);
+  var photo = S && S.backdrop, wind = S && S.weather ? Math.min(30, S.weather.now.wind) : 0;
   if (kind + what[1] !== fx.kind) { fx.kind = kind + what[1]; fx.bits = []; fx.bank = 0; }
   if (!kind) return;
   front.style.zIndex = sheet === skySheet ? 3 : 1;
   t = still ? 0 : t / 1000;
+  var hi = h * .3, g, i, x, y, c;
+  if (photo) {
+    /* Over a photo, only a warm drifting glow on clear days. */
+    if (kind === "sun" || kind === "part") {
+      g = b.createRadialGradient(w * .86, -h * .03, 0, w * .86, -h * .03, h * .34); g.addColorStop(0, "rgba(255,232,170," + (.5 + .08 * Math.sin(t * .4)) + ")"); g.addColorStop(.4, "rgba(255,220,150,.16)"); g.addColorStop(1, "rgba(255,220,150,0)");
+      b.fillStyle = g; b.fillRect(0, 0, w, h * .4);
+    }
+  } else {
   /* Sky color fading down from the top */
   var tint = { sun: dark ? "60,110,180" : "150,205,255", part: dark ? "55,95,150" : "165,208,245", night: "30,45,110", partnight: "35,48,95", cloud: dark ? "60,72,96" : "168,182,204", fog: dark ? "75,85,105" : "190,198,210", snow: dark ? "62,82,120" : "158,182,214", rain: dark ? "38,62,98" : "134,158,190", storm: dark ? "44,44,82" : "122,130,160" }[kind];
-  var hi = h * .3, g = b.createLinearGradient(0, 0, 0, hi), night = kind === "night" || kind === "partnight";
+  g = b.createLinearGradient(0, 0, 0, hi); var night = kind === "night" || kind === "partnight";
   g.addColorStop(0, "rgba(" + tint + "," + (night && !dark ? .28 : .75) + ")"); g.addColorStop(1, "rgba(" + tint + ",0)");
   b.fillStyle = g; b.fillRect(0, 0, w, hi);
   if (kind === "sun" || kind === "part") {
@@ -651,6 +790,7 @@ function drawFx(t) {
       });
     }
   }
+  }
   if (kind === "fog") for (i = 0; i < 4; i++) {
     y = h * (.1 + .22 * i) + 20 * Math.sin(t * .15 + i); g = f.createLinearGradient(0, y - 90, 0, y + 90); c = dark ? "150,165,190" : "225,230,238";
     g.addColorStop(0, "rgba(" + c + ",0)"); g.addColorStop(.5, "rgba(" + c + "," + (.2 + .06 * Math.sin(t * .3 + i * 2)) + ")"); g.addColorStop(1, "rgba(" + c + ",0)"); f.fillStyle = g; f.fillRect(0, y - 90, w, 180);
@@ -660,15 +800,17 @@ function drawFx(t) {
   while (fx.bits.length < want) fx.bits.push(newBit(falls, w, h, true));
   f.lineCap = "round";
   fx.bits.forEach(function (p, i) {
-    if (!still) { p.y += p.v * dt; if (falls === "snow") p.x += Math.sin(t * .8 + p.s) * 14 * dt; else p.x -= p.v * .12 * dt; }
-    if (p.y > h + 20) fx.bits[i] = newBit(falls, w, h, false);
-    if (falls === "snow") { f.fillStyle = dark ? "rgba(255,255,255," + p.a * .8 + ")" : "rgba(128,164,212," + p.a * .6 + ")"; f.beginPath(); f.arc(p.x, p.y, p.r, 0, 7); f.fill(); }
-    else { f.strokeStyle = (dark ? "rgba(150,195,245," : "rgba(70,125,190,") + p.a + ")"; f.lineWidth = 1.6; f.beginPath(); f.moveTo(p.x, p.y); f.lineTo(p.x - p.r * .12, p.y + p.r); f.stroke(); }
+    if (!still) { p.y += p.v * dt; if (falls === "snow") p.x += (Math.sin(t * .8 + p.s) * 14 + wind * 1.2) * dt; else p.x -= p.v * .12 * dt; }
+    if (p.x > w + 20) p.x = -20;
+    if (p.y > h + 60) fx.bits[i] = newBit(falls, w, h, false);
+    if (falls === "snow") { f.globalAlpha = p.a; f.drawImage(flake, p.x - p.r, p.y - p.r, p.r * 2, p.r * 2); }
+    else { f.strokeStyle = (dark || photo ? "rgba(196,220,248," : "rgba(70,125,190,") + p.a + ")"; f.lineWidth = 1.5; f.beginPath(); f.moveTo(p.x, p.y); f.lineTo(p.x - p.r * .12, p.y + p.r); f.stroke(); }
   });
+  f.globalAlpha = 1;
   /* Snow slowly piles up along the top of the calendar. */
   if (kind === "snow" && !sheet) {
     fx.bank = still ? 1 : Math.min(1, fx.bank + dt / 240);
-    var box = $("cal").getBoundingClientRect(), deep = 5 + 9 * fx.bank;
+    var box = $("board").getBoundingClientRect(), deep = 5 + 10 * fx.bank;
     f.fillStyle = dark ? "#dfe9f8" : "#fff"; f.strokeStyle = dark ? "transparent" : "rgba(128,164,212,.5)"; f.lineWidth = 1;
     f.beginPath(); f.moveTo(box.left + 8, box.top + 4);
     for (x = box.left + 8; x <= box.right - 8; x += 8) { var end = Math.min(1, (x - box.left) / 40, (box.right - x) / 40); f.lineTo(x, box.top + 3 - deep * end * (.7 + .3 * Math.sin(x * .021) * Math.sin(x * .0073 + 1))); }

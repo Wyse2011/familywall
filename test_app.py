@@ -337,6 +337,30 @@ class Checks(unittest.TestCase):
         s.db.execute("UPDATE chores SET snooze=NULL WHERE id=?", (c["id"],))
         self.assertFalse(rings(at(23)))
 
+    def test_backgrounds(self):
+        big, jpeg = "https://live.staticflickr.com/849/28994376027_ab12_k.jpg", b"\xff\xd8\xffphoto"
+        info = {"license_id": "10", "url": "https://live.staticflickr.com/849/28994376027_cd34_b.jpg"}
+        asked, old = [], (server.fetch_json, server.fetch_raw)
+        def raw(url, limit):
+            asked.append(url)
+            return jpeg if "static" in url else b'"url":"//live.staticflickr.com\\/849\\/28994376027_ab12_k.jpg"'
+        server.fetch_json, server.fetch_raw = lambda url, body=None: info, raw
+        try:
+            self.assertEqual((server.fetch_scene("28994376027"), asked[-1]), (jpeg, big))
+            info["license_id"] = "0"
+            with self.assertRaises(ValueError):
+                server.fetch_scene("28994376027")
+            info.update(license_id="10", url="https://example.com/x.jpg")
+            server.fetch_raw = lambda url, limit: b"nothing here"
+            with self.assertRaises(ValueError):
+                server.fetch_scene("28994376027")
+        finally:
+            server.fetch_json, server.fetch_raw = old
+        self.assertEqual(self.state()["scenes"], [])
+        with open(os.path.join(self.s.scenes, "28994376027.jpg"), "wb") as f:
+            f.write(jpeg)
+        self.assertEqual(self.state()["scenes"][0]["kinds"], ["wsun"])
+
     def test_photos(self):
         import base64
         self.s.do_photo({"person": self.kids[0], "data": base64.b64encode(b"\xff\xd8\xffabc").decode()})

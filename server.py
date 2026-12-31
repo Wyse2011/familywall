@@ -29,6 +29,19 @@ PAGES = {
     "/common.js": ("common.js", "text/javascript; charset=utf-8"),
     "/manifest.json": ("manifest.json", "application/manifest+json"),
     "/icon.svg": ("icon.svg", "image/svg+xml"),
+    "/font.woff2": ("font.woff2", "font/woff2"),
+}
+# Wall backgrounds: photos by Glacier National Park (National Park Service), which publishes them in the public domain.
+# id on flickr.com/photos/glaciernps: (the weather it suits, how far up to shift it in percent so the best part shows)
+SCENES = {
+    "25588708640": ("snow", 9), "25891015865": ("snow", 0), "23811413919": ("snow", 0),
+    "25258335074": ("wcloud", 0), "25260583383": ("wcloud snow", 6),
+    "28994376027": ("wsun", 6), "25889333215": ("wsun", 0), "26247804801": ("wsun", 0),
+    "49517740042": ("wnight", 0), "20555427831": ("night", 0), "20914271155": ("night", 0),
+    "23476843910": ("sunset", 0), "23144373214": ("sunset", 0),
+    "51246628227": ("rain fog", 0), "27989012505": ("rain fog", 0), "27954281836": ("fog", 0),
+    "28302738394": ("storm cloud", 0), "27143117834": ("cloud", 0), "30572562382": ("fall", 0),
+    "20360478540": ("sun", 0), "48490085781": ("sun", 0), "7698122846": ("sun", 0), "20725470908": ("sun", 0),
 }
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
@@ -78,6 +91,36 @@ def fetch_json(url, body=None):
     headers = {"User-Agent": "FamilyWall/1.0 (home calendar)", "Content-Type": "application/json"}
     with urlopen(Request(url, data, headers), timeout=15) as res:
         return json.loads(res.read(2000000))
+
+
+def fetch_raw(url, limit):
+    with urlopen(Request(url, headers={"User-Agent": "FamilyWall/1.0 (home calendar)"}), timeout=30) as res:
+        data = res.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError("too large")
+    return data
+
+
+def fetch_scene(photo):
+    """Downloads one background, after checking that it's still marked public domain."""
+    page = "https://www.flickr.com/photos/glaciernps/%s/" % photo
+    info = fetch_json("https://www.flickr.com/services/oembed/?" + urlencode({"format": "json", "maxheight": 2048, "url": page}))
+    if str(info.get("license_id")) not in ("8", "9", "10"):
+        raise ValueError("photo %s isn't public domain any more" % photo)
+    best = info["url"]
+    try:  # the page lists bigger sizes than the summary does
+        text_ = fetch_raw(page, 4000000).decode("utf-8", "replace").replace("\\/", "/")
+        sizes = dict((m[1], "https://" + m[0]) for m in re.findall(
+            r"(live\.staticflickr\.com/(?:[0-9]+/){1,2}%s_[0-9a-f]+_([kh])\.jpg)" % photo, text_))
+        best = sizes.get("k") or sizes.get("h") or best
+    except (OSError, ValueError):
+        pass
+    if not best.startswith("https://live.staticflickr.com/"):
+        raise ValueError("unexpected address for photo " + photo)
+    data = fetch_raw(best, 9000000)
+    if not data.startswith(b"\xff\xd8\xff"):
+        raise ValueError("photo %s didn't arrive as a picture" % photo)
+    return data
 
 
 def app_version():
@@ -287,6 +330,8 @@ class Store:
         self.version, self.release = app_version()
         self.weather = json.loads(self.get("weather") or "null")
         self.weather_failed = False
+        self.scenes = os.path.join(folder, "scenes")
+        os.makedirs(self.scenes, exist_ok=True)
         self.wake = threading.Event()
         self.fails = {}
         self.me = None  # the signed-in parent for the request being handled
@@ -488,7 +533,8 @@ class Store:
                                        "AND NOT (kind='once' AND id IN (SELECT quest FROM quest_log WHERE done=1 AND day<?)) "
                                        "ORDER BY kind,id", today) if parent else [],
                 "recipes": self.rows("SELECT id,title,icon,serves,minutes FROM recipes WHERE active=1 ORDER BY title COLLATE NOCASE"),
-                "effects": self.get("effects") != "0",
+                "effects": self.get("effects") != "0", "backdrop": self.get("backdrop") != "0",
+                "scenes": self.scenes_here(), "sceneTotal": len(SCENES),
                 "timers": [{"id": t["id"], "name": t["name"], "left": round(t["ends"] - time.time(), 1)}
                            for t in self.rows("SELECT * FROM timers WHERE ends>? ORDER BY ends", time.time() - 600)],
                 "shopping": self.rows("SELECT id,title,done FROM shopping ORDER BY done,id"),
@@ -743,6 +789,33 @@ class Store:
         past = sorted((e for e in found if e["past"]), key=lambda e: (e["on"], e["start"] or ""), reverse=True)
         return {"events": (ahead + past)[:100], "more": len(found) > 100}
 
+    def scenes_here(self):
+        have = set(os.listdir(self.scenes))
+        return [{"id": n, "kinds": kinds.split(), "lift": lift} for n, (kinds, lift) in SCENES.items() if n + ".jpg" in have]
+
+    def scene_loop(self):
+        """Fetches the backgrounds once and keeps them, so they work without internet afterward."""
+        while True:
+            missing = 0
+            for photo in SCENES:
+                path = os.path.join(self.scenes, photo + ".jpg")
+                if self.get_safe("backdrop") == "0" or os.path.exists(path):
+                    continue
+                try:
+                    data = fetch_scene(photo)
+                    with open(path + ".part", "wb") as f:
+                        f.write(data)
+                    os.replace(path + ".part", path)
+                except (OSError, ValueError, KeyError, TypeError) as err:
+                    missing += 1
+                    print("Background %s not downloaded:" % photo, err, flush=True)
+                time.sleep(2)
+            time.sleep(1800 if missing else 600)
+
+    def get_safe(self, key):
+        with self.lock:
+            return self.get(key)
+
     def do_recipe(self, body):
         row = self.one("SELECT * FROM recipes WHERE id=? AND active=1", whole(body, "id", 1, 2 ** 53))
         if not row:
@@ -832,6 +905,8 @@ class Store:
     def do_options(self, body):
         if "familyName" in body:
             self.put("familyName", text(body, "familyName", 30))
+        if "backdrop" in body:
+            self.put("backdrop", "1" if body["backdrop"] is True else "0")
         if "effects" in body:
             self.put("effects", "1" if body["effects"] is True else "0")
         if "randomCount" in body:
@@ -1176,6 +1251,13 @@ class Handler(BaseHTTPRequestHandler):
                 row = self.store.one("SELECT photo FROM people WHERE id=? AND active=1", int(url.path[7:]))
             if row and row["photo"]:
                 return self.reply(200, base64.b64decode(row["photo"][8:]), "image/jpeg")
+        found = re.fullmatch(r"/scene/([0-9]{5,15})\.jpg", url.path)
+        if found and found[1] in SCENES:
+            try:
+                with open(os.path.join(self.store.scenes, found[1] + ".jpg"), "rb") as f:
+                    return self.reply(200, f.read(), "image/jpeg")
+            except OSError:
+                pass
         if url.path != "/api/state":
             return self.reply(404, {"error": "Not found"})
         try:
@@ -1249,6 +1331,7 @@ def main():
     threading.Thread(target=Handler.store.backup_loop, daemon=True).start()
     threading.Thread(target=Handler.store.weather_loop, daemon=True).start()
     threading.Thread(target=Handler.store.alert_loop, daemon=True).start()
+    threading.Thread(target=Handler.store.scene_loop, daemon=True).start()
     print("Family Wall is running on port %d" % args.port, flush=True)
     ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
 

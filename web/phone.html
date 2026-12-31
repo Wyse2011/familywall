@@ -8,11 +8,12 @@
 <link rel="icon" href="/icon.svg">
 <meta name="theme-color" content="#17233f">
 <style>
+@font-face{font-family:Figtree;src:url(/font.woff2) format("woff2");font-weight:300 900;font-display:swap}
 :root{--ink:#17233f;--on:#fff;--soft:#5a6781;--line:#d3dcea;--page:#e6edf6;--card:#fff;--empty:#dce3ee;--gold:#f2b01e;--red:#b3261e;color-scheme:light}
 .dark{--ink:#edf2fb;--on:#111a2c;--soft:#a5b3cc;--line:#2c3a56;--page:#0d1423;--card:#18223a;--empty:#33425f;--red:#ff9d92;color-scheme:dark}
 *{box-sizing:border-box;margin:0}
 [hidden]{display:none!important}
-body{background:var(--page);color:var(--ink);font:16px/1.4 "Nunito","Avenir Next","Segoe UI",Roboto,system-ui,sans-serif;padding:16px 16px 110px;max-width:640px;margin:auto}
+body{background:var(--page);color:var(--ink);font:16px/1.4 Figtree,"Avenir Next","Segoe UI",Roboto,system-ui,sans-serif;padding:16px 16px 110px;max-width:640px;margin:auto}
 h1{font-size:26px;line-height:1.2;margin-bottom:12px}h2{font-size:18px;margin:22px 0 8px}
 button,input,select{font:inherit;color:inherit}
 button{border:0;cursor:pointer;border-radius:12px;min-height:44px;padding:0 16px;font-weight:700;background:var(--card)}
@@ -883,6 +884,8 @@ function drawSettings() {
   show(el("h1", {}, "Settings"),
     el("h2", {}, "Weather"), el("p", { className: "sub" }, place ? "Showing " + place + "." : "Pick your town to see the forecast on the wall."), el("button", { style: { "margin-top": "8px" }, onclick: findPlace }, place ? "Change town" : "Pick a town"),
     el("h2", {}, "Live weather"), el("p", { className: "sub" }, "Moving snow, rain, clouds or sun on the wall, to match the weather."), el("button", { style: { "margin-top": "8px" }, "aria-pressed": S.effects, onclick: function () { act("options", { effects: !S.effects }, S.effects ? "Live weather is off." : "Live weather is on."); } }, S.effects ? "Turn off" : "Turn on"),
+    el("h2", {}, "Weather backgrounds"), el("p", { className: "sub" }, "Glacier National Park photos behind the wall calendar that change with the weather. " + (!S.backdrop ? "" : S.scenes.length === S.sceneTotal ? "All " + S.sceneTotal + " photos are downloaded." : S.scenes.length + " of " + S.sceneTotal + " photos downloaded so far.")),
+    el("button", { style: { "margin-top": "8px" }, "aria-pressed": S.backdrop, onclick: function () { act("options", { backdrop: !S.backdrop }, S.backdrop ? "Plain background." : "Backgrounds are on."); } }, S.backdrop ? "Turn off" : "Turn on"),
     el("h2", {}, "Event labels"), el("p", { className: "sub" }, S.labels.map(function (l) { return (l.icon ? l.icon + " " : "") + l.name; }).join(", ")), el("button", { style: { "margin-top": "8px" }, onclick: function () { openTab("labels"); } }, "Change labels"),
     el("h2", {}, "Colors"), el("div", { className: "acts", style: { "margin-top": 0 } }, [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(function (m) {
       return el("button", { className: S.theme === m[0] ? "main" : "", style: S.theme === m[0] ? {} : { background: "var(--card)" }, "aria-pressed": S.theme === m[0], onclick: function () { act("theme", { mode: m[0] }); } }, m[1]);

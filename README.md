@@ -58,6 +58,12 @@ The backups are on the same disk, so also copy them to another computer now and 
 4. `sudo tar xzf family-data.tar.gz -C /var/lib/familywall`
 5. `sudo chown -R familywall:familywall /var/lib/familywall` and `sudo systemctl start familywall`
 
+## Background photos
+
+The wall downloads 23 photos once and keeps them in `/var/lib/familywall/scenes`. They're by Glacier National Park
+(National Park Service), which publishes them in the public domain. Before they arrive, or without internet, it draws its
+own mountains. The font is Figtree, under the SIL Open Font License (`web/FONT-LICENSE.txt`).
+
 ## Emoji on the wall screen
 
 If task emoji show as empty boxes on a Linux wall computer: `sudo apt install fonts-noto-color-emoji`
