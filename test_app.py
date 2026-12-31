@@ -245,6 +245,18 @@ class Checks(unittest.TestCase):
         t = page["totals"]
         self.assertEqual(t["earned"] + t["given"] + t["cashed"], self.s.balance(a))
 
+    def test_older_history_gets_labeled(self):
+        c = next(c for c in self.state()["chores"] if c["today"] and c["person"] == self.kids[0])
+        self.s.do_toggle({"id": c["id"], "done": True})
+        self.s.do_adjust({"person": self.kids[0], "amount": 4, "reason": "Helped"})
+        with self.s.db:
+            self.s.db.execute("UPDATE ledger SET kind=NULL")
+        again = server.Store(self.folder.name)
+        page = again.do_ledger({"person": self.kids[0]})
+        again.db.close()
+        self.assertEqual([r["kind"] for r in page["rows"]], ["gift", "task", "gift"])
+        self.assertEqual(page["totals"]["earned"] + page["totals"]["given"], self.s.balance(self.kids[0]))
+
     def test_photos(self):
         import base64
         self.s.do_photo({"person": self.kids[0], "data": base64.b64encode(b"\xff\xd8\xffabc").decode()})

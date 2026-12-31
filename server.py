@@ -251,7 +251,7 @@ class Store:
             with self.db:
                 self.seed()
                 self.put("seeded", "1")
-            # Sort the history from before entries were labeled.
+        with self.db:  # label the history from before entries had a kind
             self.db.execute("UPDATE ledger SET kind=CASE WHEN reason LIKE 'Reward: %' THEN 'reward' WHEN by IS NOT NULL THEN 'gift' "
                             "WHEN reason LIKE 'Unchecked: %' THEN 'undo' WHEN reason LIKE 'Quest: %' OR reason LIKE 'Team quest: %' "
                             "THEN 'bonus' WHEN reason IN (SELECT title FROM chores) THEN 'task' ELSE 'gift' END WHERE kind IS NULL")
