@@ -23,10 +23,12 @@ header{display:grid;grid-template-columns:auto 1fr auto;gap:1.4rem 2rem;align-it
 #sky{display:flex;align-items:center;gap:1rem;border-radius:1.4rem;padding:.2rem .6rem;justify-self:start}
 #sky .wx{width:6rem;height:6rem}#sky b{font-size:4.2rem;line-height:1;font-weight:800}
 #sky span{display:block;white-space:nowrap;color:var(--soft);font-weight:600;font-size:1.6rem}
-nav{grid-column:1/-1;display:flex;gap:.8rem;flex-wrap:wrap}
+nav{grid-column:1/-1;display:flex;gap:.6rem;flex-wrap:wrap}
 nav i{flex:1}
-nav button,.chip{background:var(--card);border-radius:1.2rem;min-width:5.2rem;min-height:4.8rem;padding:0 1.8rem;font-weight:700;font-size:1.8rem;text-align:center}
+nav button,.chip{background:var(--card);border-radius:1.2rem;min-width:5.2rem;min-height:4.8rem;padding:0 1.5rem;font-weight:700;font-size:1.8rem;text-align:center}
 nav button[aria-pressed=true],.chip[aria-pressed=true]{background:var(--ink);color:var(--on)}
+.fx{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none}#back{z-index:-1}#front{z-index:1}
+nav button{padding:0 1.15rem;font-size:1.7rem}
 #strip{display:flex;gap:1rem;flex-wrap:wrap}
 #strip:empty{display:none}
 .timer{background:var(--sky);color:#fff;border-radius:1.4rem;padding:.8rem 1.8rem;font-size:2rem;font-weight:700;display:flex;gap:1.2rem;align-items:center}
@@ -76,6 +78,12 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
 .face.pic{border:.3rem solid #fff}
 .list h3{font-size:1.5rem;color:var(--soft);padding:.6rem 1rem 0}
 .chore small{display:block;font-size:1.4rem;font-weight:600;color:var(--soft)}.emo{font-size:2.8rem;line-height:1;flex:none}
+.pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(11.5rem,1fr));gap:.8rem;align-content:start}
+.pic{position:relative;background:var(--page);border:.3rem solid var(--c);border-radius:1.6rem;padding:.9rem .4rem .7rem;display:flex;flex-direction:column;align-items:center;gap:.5rem;min-height:13rem;text-align:center}
+.pic .emo{font-size:5.6rem!important;line-height:1.05;white-space:nowrap}.pic .n2{font-size:4.4rem!important}.pic .n3{font-size:3.1rem!important;line-height:1.8}
+.pic .t{font-size:1.4rem;font-weight:700;line-height:1.15;flex:1}.pic .star{width:2rem;height:2rem}
+.pic .when{position:absolute;top:.3rem;left:.5rem;font-style:normal;font-size:1.7rem}
+.pic.done .emo,.pic.done .t,.pic.done .stars{opacity:.3}.pic .yes{position:absolute;top:2.2rem;left:50%;margin-left:-3.2rem;width:6.4rem;height:6.4rem;border-radius:50%;background:var(--c);color:#fff;font-style:normal;font-size:4rem;font-weight:800;display:grid;place-items:center}
 .list{overflow-y:auto;padding:.8rem;flex:1}
 .chore{display:flex;align-items:center;gap:1.2rem;width:100%;min-height:6.4rem;padding:.6rem 1rem;border-radius:1.2rem;font-size:2.3rem;font-weight:700}
 .chore .t{flex:1;min-width:0;overflow-wrap:anywhere}
@@ -118,6 +126,10 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
 #toast.show{opacity:1}
 .bit{position:fixed;width:1.4rem;height:1.4rem;z-index:3;pointer-events:none;border-radius:.3rem}
 .many .chore{min-height:5.2rem;font-size:1.9rem;gap:.9rem;padding:.3rem .8rem}.many .tick{width:3.4rem;height:3.4rem;font-size:1.8rem}.many .star{width:2.4rem;height:2.4rem}.many .worth{font-size:1.7rem}.many .bank{padding:.8rem 1.4rem}.many .face{width:4.6rem;height:4.6rem;font-size:2.2rem}.many .name{font-size:2.3rem}.many .total{font-size:3rem}.many .bank .star{width:3rem;height:3rem}.many .emo{font-size:2.3rem}
+.rgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.2rem;overflow-y:auto;flex:1 1 0!important;align-content:start}
+.rcard{background:var(--page);border-radius:1.8rem;padding:1.8rem 1rem;text-align:center;font-weight:700;font-size:2.1rem;line-height:1.2}.rcard .emo{display:block;font-size:6rem;margin-bottom:.6rem}.rcard small{display:block;color:var(--soft);font-size:1.6rem;font-weight:600;margin-top:.3rem}
+.big1{font-size:7rem}.cook{flex:1 1 0!important;overflow-y:auto}.cook .tick{color:var(--sky);font-weight:800}.cook .done .tick{color:#fff}.cook .chore{align-items:flex-start}.cook .t{align-self:center}
+.step .chip{margin:0 0 1rem 6.2rem}.step.done .t{text-decoration:line-through;color:var(--soft)}.step.done .tick{background:var(--sky);color:#fff}
 .panel.full{width:100%;height:100%;max-height:none;display:flex;flex-direction:column;gap:1.4rem}
 .full>*{flex:none}.full .facts{margin:0}.full .close{margin:0}
 .skyhead{display:flex;align-items:center;gap:1.6rem}.skyhead>.wx{width:9rem;height:9rem;flex:none}.skyhead>div:nth-child(2){flex:1}.skyhead h2{font-size:3.6rem}.skyhead p{margin:.2rem 0 0;font-size:2rem}
@@ -126,9 +138,8 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
 .skydays button{background:var(--page);border-radius:1.4rem;padding:.9rem .2rem;text-align:center;font-weight:700;font-size:1.8rem}.skydays .wx{width:4rem;height:4rem;margin:.2rem auto}.skydays span{font-size:1.5rem;font-weight:600}
 .skydays button[aria-pressed=true]{background:var(--ink);color:var(--on)}
 .full .hourly{flex:1 1 0;min-height:30rem;overflow-y:auto;display:grid;grid-auto-rows:minmax(3.9rem,1fr)}
-.hr{display:grid;grid-template-columns:6rem 3.4rem 13rem 1fr 5rem 9.5rem 5rem 7rem;gap:1.1rem;align-items:center;border-top:1px solid var(--line);font-size:1.9rem;max-height:7rem}
+.hr{display:grid;grid-template-columns:7rem 3.4rem 1fr 6rem 11rem 7rem 9rem;gap:1.1rem;align-items:center;border-top:1px solid var(--line);font-size:1.9rem;max-height:7rem}
 .hr .wx{width:3.4rem;height:3.4rem}.hr span{font-size:1.6rem;font-weight:600;color:var(--soft)}.hr .num{text-align:right}.hr .wet{color:var(--sky);font-weight:700}.hr .what{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.range{height:1.1rem;border-radius:1rem;background:var(--page)}.range i{display:block;height:100%;border-radius:1rem;background:var(--gold)}
 @media (orientation:landscape){
  body{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr)}
  header,#strip{grid-column:1/-1}
@@ -142,6 +153,8 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
 </style>
 </head>
 <body>
+<canvas id="back" class="fx" aria-hidden="true"></canvas>
+<canvas id="front" class="fx" aria-hidden="true"></canvas>
 <header>
   <div id="time"></div>
   <button id="sky" hidden></button>
@@ -153,6 +166,7 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
     <button id="wk" aria-pressed="true">Week</button>
     <button id="mo" aria-pressed="false">Month</button>
     <i></i>
+    <button id="rec">Recipes</button>
     <button id="tm">Timer</button>
     <button id="shop">Shopping</button>
     <button id="mode">Dark</button>
@@ -269,7 +283,7 @@ function drawQuest(q) {
   var c = q.who[0], over = c && c.done;
   var note = over ? "Done by " + (q.team ? "everyone" : who(c.person).name) : c ? who(c.person).name + " is on it" : q.team ? "Team quest: everyone earns" : q.kind === "random" ? "Today's surprise" : q.kind === "once" ? "One time only" : "First to claim it";
   return el("button", { className: "quest" + (over ? " over" : c ? " taken" : ""), style: { "--c": c ? who(c.person).color : "" }, onclick: function () { if (!over) open(function () { return questSheet(q.id); }); } },
-    el("span", {}, q.title, el("em", {}, note)), stars(q.quarters), starIcon(4));
+    iconOf(q) && el("b", { className: "emo" }, glyphs(iconOf(q))[0]), el("span", {}, q.title, el("em", {}, note)), stars(q.quarters), starIcon(4));
 }
 function questSheet(id) {
   var q = S.quests.find(function (x) { return x.id === id; }), c = q && q.who[0];
@@ -286,20 +300,28 @@ function drawKid(p) {
   var list = inOrder(S.chores.filter(function (c) { return c.person === p.id && c.today; }));
   var left = list.filter(function (c) { return !c.done; }).length, today = S.now.slice(0, 10);
   var waiting = S.requests.some(function (r) { return r.person === p.id; });
+  if (p.pics && p.kid) return el("div", { className: "kid", style: { "--c": p.color } }, bank(), el("div", { className: "list pics" }, list.length ? list.map(function (c) {
+    var pic = iconOf(c), when = { morning: "🌅", afternoon: "☀️", evening: "🌙" }[c.slot];
+    return el("button", { className: "pic" + (c.done ? " done" : ""), "aria-label": c.title, "aria-pressed": c.done, onclick: function () { tick(c); } },
+      when && el("i", { className: "when" }, when), el("span", { className: "emo n" + Math.min(3, glyphs(pic || "⭐").length) }, pic || "⭐"), el("span", { className: "t" }, c.title), c.quarters ? starRow(c.quarters) : null, c.done && el("i", { className: "yes" }, "✓"));
+  }) : el("div", { className: "none" }, "Nothing to do today.")));
+  function bank() {
+    return el("button", { className: "bank", onclick: function () { if (p.kid) open(function () { return rewardSheet(p.id); }); } }, face(p),
+      el("div", { className: "grow" }, el("div", { className: "name" }, p.name),
+        el("div", { className: "left" }, waiting ? "Reward waiting for a parent" : left ? left + " left today" : list.length ? "All done today!" : "Nothing due today")),
+      p.kid ? el("div", { className: "total" }, stars(p.balance), starIcon(4)) : null);
+  }
   function part(kind, title) {
     var some = list.filter(function (c) { return (c.kind === "routine") === (kind === "routine"); });
     return some.length ? [el("h3", {}, title)].concat(some.map(function (c) {
       var note = c.due < today && !c.done ? "Was due " + shortDay(c.due) : slotName(c);
       return el("button", { className: "chore" + (c.done ? " done" : ""), "aria-pressed": c.done, onclick: function () { tick(c); } },
-        el("span", { className: "tick" }, c.done ? "✓" : ""), c.icon && el("span", { className: "emo" }, c.icon),
+        el("span", { className: "tick" }, c.done ? "✓" : ""), iconOf(c) && el("span", { className: "emo" }, iconOf(c)),
         el("span", { className: "t" }, c.title, note && el("small", {}, note)), p.kid && c.quarters ? [el("span", { className: "worth" }, stars(c.quarters)), starRow(c.quarters)] : null);
     })) : [];
   }
   return el("div", { className: "kid", style: { "--c": p.color } },
-    el("button", { className: "bank", onclick: function () { if (p.kid) open(function () { return rewardSheet(p.id); }); } }, face(p),
-      el("div", { className: "grow" }, el("div", { className: "name" }, p.name),
-        el("div", { className: "left" }, waiting ? "Reward waiting for a parent" : left ? left + " left today" : list.length ? "All done today!" : "Nothing due today")),
-      p.kid ? el("div", { className: "total" }, stars(p.balance), starIcon(4)) : null),
+    bank(),
     el("div", { className: "list" }, list.length ? part("routine", "Routines").concat(part("chore", "Chores")) : el("div", { className: "none" }, "Nothing to do today.")));
 }
 function tick(c) {
@@ -318,7 +340,7 @@ function rewardSheet(pid) {
       return el("button", { className: "reward", onclick: function () {
         if (!ok) return toast(stars(r.quarters - free) + " more to go!");
         send("request", { person: pid, reward: r.id }).then(function () { shut(); toast("Asked! A parent can approve it on their phone."); }).catch(oops);
-      } }, el("span", {}, r.title), el("span", { className: "cost" }, stars(r.quarters), starIcon(4)),
+      } }, el("span", {}, (guessIcon(r.title) + " " + r.title).trim()), el("span", { className: "cost" }, stars(r.quarters), starIcon(4)),
         el("div", { className: "bar" }, el("i", { style: { width: Math.max(0, Math.min(100, 100 * free / r.quarters)) + "%" } })),
         el("em", {}, ok ? "Ready to ask for" : stars(r.quarters - free) + " more to go"));
     })];
@@ -410,6 +432,32 @@ function openEvent(e) {
       el("button", { className: "big", style: { "--c": "#2b8a57" }, onclick: save }, "Save")];
   });
 }
+/* Recipes */
+function recipesSheet() {
+  return [el("h2", {}, "Recipes"), S.recipes.length ? el("div", { className: "rgrid" }, S.recipes.map(function (r) {
+    return el("button", { className: "rcard", onclick: function () { api("recipe", { id: r.id }).then(function (d) { cook(d.recipe); }).catch(oops); } }, el("span", { className: "emo" }, r.icon || "🍲"), r.title, el("small", {}, about(r)));
+  })) : el("p", {}, "No recipes yet. Add them on your phone under Recipes.")];
+}
+recipesSheet.full = true;
+/* Stays open for up to two hours without a touch, so it doesn't close while someone is cooking. */
+function cook(r) {
+  var have = {}, did = {};
+  function page() {
+    var need = lines(r.ingredients).filter(function (x, i) { return !have[i]; });
+    return [el("div", { className: "skyhead" }, el("span", { className: "emo big1" }, r.icon || "🍲"), el("div", {}, el("h2", {}, r.title), el("p", {}, about(r))), el("button", { className: "chip", onclick: function () { open(recipesSheet); } }, "All recipes")),
+      el("div", { className: "cook" }, el("h3", {}, "Ingredients"), lines(r.ingredients).map(function (x, i) {
+        return el("button", { className: "chore" + (have[i] ? " done" : ""), "aria-pressed": !!have[i], onclick: function () { have[i] = !have[i]; redrawSheet(); } }, el("span", { className: "tick" }, have[i] ? "✓" : ""), el("span", { className: "t" }, x));
+      }), need.length > 0 && el("button", { className: "big plain", onclick: function () { send("shop_many", { items: need }).then(function () { toast("Added to the shopping list."); }).catch(oops); } }, need.length === lines(r.ingredients).length ? "Add all to the shopping list" : "Add the " + need.length + " unchecked to the shopping list"),
+        el("h3", {}, "Steps"), lines(r.steps).map(function (x, i) {
+          var min = stepTime(x);
+          return el("div", { className: "step" + (did[i] ? " done" : "") }, el("button", { className: "chore", "aria-pressed": !!did[i], onclick: function () { did[i] = !did[i]; redrawSheet(); } }, el("span", { className: "tick" }, did[i] ? "✓" : String(i + 1)), el("span", { className: "t" }, x)),
+            min > 0 && el("button", { className: "chip", onclick: function () { send("timer_add", { name: r.title.slice(0, 30), seconds: min * 60 }).then(function () { toast(min + " minute timer started."); }).catch(oops); } }, "Start " + (min < 60 ? min + " min" : min / 60 + " hr") + " timer"));
+        }))];
+  }
+  page.full = page.stay = true;
+  open(page);
+}
+
 /* The full weather page for one day. */
 var skyDay = "";
 function openSky(iso) { skyDay = iso; skySheet.full = true; open(skySheet); }
@@ -418,7 +466,6 @@ function skySheet() {
   var today = S.now.slice(0, 10), d = w.days.find(function (x) { return x.on === skyDay; }) || w.days[0], day = parseDay(d.on), now = d.on === today, a = w.aqi;
   /* Today runs from now through the next 24 hours; other days show midnight to midnight. */
   var hours = now ? w.hours.filter(function (h) { return h.t.slice(0, 13) >= S.now.slice(0, 13); }).slice(0, 24) : w.hours.filter(function (h) { return h.t.slice(0, 10) === d.on; });
-  var temps = hours.map(function (h) { return h.temp; }), low = Math.min.apply(null, temps), high = Math.max.apply(null, temps);
   function fact(name, value) { return el("div", {}, el("span", {}, name), value); }
   function inches(n) { return n >= .1 ? Math.round(n * 10) / 10 + " in" : n > 0 ? "a trace" : "none"; }
   var dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -434,9 +481,8 @@ function skySheet() {
       now && fact("Wind now", Math.round(w.now.wind) + " mph " + dirs[Math.round(w.now.from / 45) % 8]), now && fact("Moon", moon()),
       now && a !== null && fact("Air quality", Math.round(a) + (a <= 50 ? ", good" : a <= 100 ? ", moderate" : a <= 150 ? ", unhealthy for some" : ", unhealthy"))),
     el("div", { className: "hourly" }, hours.length ? hours.map(function (h) {
-      var at = high > low ? (h.temp - low) / (high - low) : 1;
       return el("div", { className: "hr" }, el("b", {}, clock(h.t.slice(11, 16))), wx(h.code, h.day), el("span", { className: "what" }, now && h.t.slice(11, 13) === "00" ? DAYS[parseDay(h.t).getUTCDay()].slice(0, 3) + ": " : "", sky(h.code)),
-        el("span", { className: "range" }, el("i", { style: { width: 12 + 88 * at + "%" } })), el("b", { className: "num" }, deg(h.temp)),
+        el("b", { className: "num" }, deg(h.temp)),
         el("span", { className: "num" }, h.feels != null ? "Feels " + deg(h.feels) : ""), el("span", { className: "num wet" }, h.rain >= 5 ? h.rain + "%" : ""), el("span", { className: "num" }, h.wind != null ? Math.round(h.wind) + " mph" : ""));
     }) : el("p", {}, "Hour by hour isn't available for this day yet."))];
 }
@@ -447,7 +493,7 @@ function redrawSheet() {
   var parts = sheet();
   if (!parts) return shut();
   var old = $("sheet").firstChild, top = old ? old.scrollTop : 0;
-  $("sheet").replaceChildren(el.apply(null, ["div", { className: sheet.full && S.weather ? "panel full" : "panel" }].concat(parts, [el("button", { className: "close", onclick: shut }, "Close")])));
+  $("sheet").replaceChildren(el.apply(null, ["div", { className: sheet.full && (sheet !== skySheet || S.weather) ? "panel full" : "panel" }].concat(parts, [el("button", { className: "close", onclick: shut }, "Close")])));
   $("sheet").className = "show";
   $("sheet").firstChild.scrollTop = top;
 }
@@ -473,6 +519,7 @@ $("now").onclick = function () { anchor = null; load().catch(oops); };
 $("wk").onclick = function () { view = "week"; anchor = null; load().catch(oops); };
 $("mo").onclick = function () { view = "month"; anchor = null; load().catch(oops); };
 $("tm").onclick = function () { timerName = "Timer"; open(timerSheet); };
+$("rec").onclick = function () { open(recipesSheet); };
 $("shop").onclick = function () { open(shopSheet); };
 $("sky").onclick = function () { openSky(S.now.slice(0, 10)); };
 $("mode").onclick = function () { send("theme", { mode: isDark(S) ? "light" : "dark" }).catch(oops); };
@@ -486,9 +533,107 @@ document.addEventListener("pointerdown", function () {
   if (A && !audio) audio = new A();
   if (audio && audio.state === "suspended") audio.resume();
 });
+/* ---- Live weather: a moving sky behind the page and snow or rain in front of it ---- */
+var fx = { kind: "", bits: [], last: 0, bank: 0, flash: 0, next: 0 };
+function wet(code) { return code >= 51; }
+/* What it's doing now or, if it's dry, what's still on the way today. */
+function skyNow() {
+  var w = S && S.weather, day = S && S.now.slice(0, 10);
+  if (!w || !S.effects) return null;
+  if (sheet === skySheet && skyDay !== day) { var d = w.days.find(function (x) { return x.on === skyDay; }); if (d) return { code: d.code, day: 1 }; }
+  if (wet(w.now.code)) return w.now;
+  var later = w.hours.find(function (h) { return h.t.slice(0, 10) === day && h.t.slice(0, 13) >= S.now.slice(0, 13) && wet(h.code) && h.rain >= 40; });
+  return later ? { code: later.code, day: w.now.day } : w.now;
+}
+function skyKind(n) {
+  var c = n.code;
+  if ((c >= 71 && c <= 77) || c === 85 || c === 86) return ["snow", c === 71 || c === 77 || c === 85 ? 70 : c === 73 ? 120 : 190];
+  if (c >= 95) return ["storm", 170];
+  if (c >= 51) return ["rain", c <= 55 || c === 61 || c === 80 ? 70 : c === 65 || c === 82 ? 200 : 130];
+  if (c === 45 || c === 48) return ["fog", 0];
+  if (c === 3) return ["cloud", 0];
+  if (c === 2) return [n.day ? "part" : "partnight", 0];
+  return [n.day ? "sun" : "night", 0];
+}
+function newBit(kind, w, h, anywhere) {
+  var z = .4 + Math.random() * .6;
+  return kind === "snow" ? { x: Math.random() * w, y: anywhere ? Math.random() * h : -10, r: 1.5 + 3.5 * z * z, v: 25 + 45 * z, s: Math.random() * 7, a: .35 + .5 * z }
+    : { x: Math.random() * w * 1.1, y: anywhere ? Math.random() * h : -30, r: 10 + 16 * z, v: 620 + 420 * z, a: .15 + .3 * z };
+}
+function drawFx(t) {
+  requestAnimationFrame(drawFx);
+  if (t - fx.last < 32 || document.hidden) return;
+  var dt = Math.min(.1, (t - fx.last) / 1000), n = skyNow(), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  fx.last = t;
+  var back = $("back"), front = $("front"), w = innerWidth, h = innerHeight;
+  if (back.width !== w || back.height !== h) { back.width = front.width = w; back.height = front.height = h; fx.bits = []; }
+  var b = back.getContext("2d"), f = front.getContext("2d"), what = n ? skyKind(n) : ["", 0], kind = what[0], dark = document.documentElement.className === "dark";
+  b.clearRect(0, 0, w, h); f.clearRect(0, 0, w, h);
+  if (kind + what[1] !== fx.kind) { fx.kind = kind + what[1]; fx.bits = []; fx.bank = 0; }
+  if (!kind) return;
+  front.style.zIndex = sheet === skySheet ? 3 : 1;
+  t = still ? 0 : t / 1000;
+  /* Sky color fading down from the top */
+  var tint = { sun: dark ? "60,110,180" : "150,205,255", part: dark ? "55,95,150" : "165,208,245", night: "30,45,110", partnight: "35,48,95", cloud: dark ? "60,72,96" : "168,182,204", fog: dark ? "75,85,105" : "190,198,210", snow: dark ? "62,82,120" : "158,182,214", rain: dark ? "38,62,98" : "134,158,190", storm: dark ? "44,44,82" : "122,130,160" }[kind];
+  var hi = h * .3, g = b.createLinearGradient(0, 0, 0, hi), night = kind === "night" || kind === "partnight";
+  g.addColorStop(0, "rgba(" + tint + "," + (night && !dark ? .28 : .75) + ")"); g.addColorStop(1, "rgba(" + tint + ",0)");
+  b.fillStyle = g; b.fillRect(0, 0, w, hi);
+  if (kind === "sun" || kind === "part") {
+    var sx = w * .5, sy = -10;
+    b.save(); b.translate(sx, sy); b.rotate(t * .03);
+    for (var i = 0; i < 14; i++) { b.rotate(Math.PI / 7); b.fillStyle = "rgba(255,205,80," + (.1 + .06 * Math.sin(t * .7 + i)) + ")"; b.beginPath(); b.moveTo(0, 0); b.lineTo(-w * .05, h * .24); b.lineTo(w * .05, h * .24); b.fill(); }
+    b.restore();
+    g = b.createRadialGradient(sx, sy, 0, sx, sy, w * .22); g.addColorStop(0, "rgba(255,214,90,.75)"); g.addColorStop(1, "rgba(255,214,90,0)");
+    b.fillStyle = g; b.fillRect(0, 0, w, hi);
+  }
+  if (night) for (i = 0; i < 60; i++) {
+    b.fillStyle = "rgba(" + (dark ? "255,255,255" : "70,90,160") + "," + (.35 + .3 * Math.sin(t * 1.2 + i * 1.7)) + ")";
+    b.beginPath(); b.arc((i * 137.5) % w, (i * 61.8) % (h * .16), 1 + i % 3 * .6, 0, 7); b.fill();
+  }
+  if (kind !== "sun" && kind !== "night") {
+    var thin = kind === "part" || kind === "partnight", count = thin ? 4 : 8;
+    for (i = 0; i < count; i++) {
+      var size = w * (.1 + .035 * (i % 3)), x = ((i * w / count * 1.3 + t * (6 + i % 3 * 4)) % (w + size * 4)) - size * 2, y = h * (.015 + .03 * (i * 7 % 4)), shade = kind === "fog" ? .3 : dark ? .16 : .5;
+      [[0, 0, 1], [-.8, .15, .7], [.85, .18, .75], [.35, -.2, .8]].forEach(function (p) {
+        var cx = x + p[0] * size, cy = y + p[1] * size, r = size * p[2], c = dark ? "150,170,205" : kind === "storm" || kind === "rain" ? "200,210,226" : "255,255,255", k = b.createRadialGradient(cx, cy, 0, cx, cy, r);
+        k.addColorStop(0, "rgba(" + c + "," + shade + ")"); k.addColorStop(1, "rgba(" + c + ",0)");
+        b.fillStyle = k; b.fillRect(cx - r, cy - r, r * 2, r * 2);
+      });
+    }
+  }
+  if (kind === "fog") for (i = 0; i < 4; i++) {
+    y = h * (.1 + .22 * i) + 20 * Math.sin(t * .15 + i); g = f.createLinearGradient(0, y - 90, 0, y + 90); c = dark ? "150,165,190" : "225,230,238";
+    g.addColorStop(0, "rgba(" + c + ",0)"); g.addColorStop(.5, "rgba(" + c + "," + (.2 + .06 * Math.sin(t * .3 + i * 2)) + ")"); g.addColorStop(1, "rgba(" + c + ",0)"); f.fillStyle = g; f.fillRect(0, y - 90, w, 180);
+  }
+  if (!what[1]) return;
+  var falls = kind === "snow" ? "snow" : "rain", want = Math.round(what[1] * Math.min(1.5, w * h / 2e6));
+  while (fx.bits.length < want) fx.bits.push(newBit(falls, w, h, true));
+  f.lineCap = "round";
+  fx.bits.forEach(function (p, i) {
+    if (!still) { p.y += p.v * dt; if (falls === "snow") p.x += Math.sin(t * .8 + p.s) * 14 * dt; else p.x -= p.v * .12 * dt; }
+    if (p.y > h + 20) fx.bits[i] = newBit(falls, w, h, false);
+    if (falls === "snow") { f.fillStyle = dark ? "rgba(255,255,255," + p.a * .8 + ")" : "rgba(128,164,212," + p.a * .6 + ")"; f.beginPath(); f.arc(p.x, p.y, p.r, 0, 7); f.fill(); }
+    else { f.strokeStyle = (dark ? "rgba(150,195,245," : "rgba(70,125,190,") + p.a + ")"; f.lineWidth = 1.6; f.beginPath(); f.moveTo(p.x, p.y); f.lineTo(p.x - p.r * .12, p.y + p.r); f.stroke(); }
+  });
+  /* Snow slowly piles up along the top of the calendar. */
+  if (kind === "snow" && !sheet) {
+    fx.bank = still ? 1 : Math.min(1, fx.bank + dt / 240);
+    var box = $("cal").getBoundingClientRect(), deep = 5 + 9 * fx.bank;
+    f.fillStyle = dark ? "#dfe9f8" : "#fff"; f.strokeStyle = dark ? "transparent" : "rgba(128,164,212,.5)"; f.lineWidth = 1;
+    f.beginPath(); f.moveTo(box.left + 8, box.top + 4);
+    for (x = box.left + 8; x <= box.right - 8; x += 8) { var end = Math.min(1, (x - box.left) / 40, (box.right - x) / 40); f.lineTo(x, box.top + 3 - deep * end * (.7 + .3 * Math.sin(x * .021) * Math.sin(x * .0073 + 1))); }
+    f.lineTo(box.right - 8, box.top + 4); f.closePath(); f.fill(); f.stroke();
+  }
+  /* A soft, slow glow now and then. Never a rapid flash. */
+  if (kind === "storm" && !still) {
+    if (t > fx.next) { fx.flash = 1; fx.next = t + 9 + Math.random() * 14; }
+    if (fx.flash > 0) { fx.flash = Math.max(0, fx.flash - dt * .9); g = b.createLinearGradient(0, 0, 0, hi); g.addColorStop(0, "rgba(255,244,190," + .7 * Math.sin(fx.flash * Math.PI) + ")"); g.addColorStop(1, "rgba(255,244,190,0)"); b.fillStyle = g; b.fillRect(0, 0, w, hi); }
+  }
+}
+requestAnimationFrame(drawFx);
 /* After two quiet minutes, close anything open and go back to this week. */
 setInterval(function () {
-  if (S && performance.now() - touched > 12e4 && (anchor || view !== "week" || sheet)) { shut(); anchor = null; view = "week"; load().catch(oops); }
+  if (S && performance.now() - touched > (sheet && sheet.stay ? 72e5 : 12e4) && (anchor || view !== "week" || sheet)) { shut(); anchor = null; view = "week"; load().catch(oops); }
 }, 5000);
 setInterval(function () { drawClock(); if (timerEnds.length) drawStrip(); }, 1000);
 setInterval(beep, 1600);

@@ -189,6 +189,24 @@ class Checks(unittest.TestCase):
         self.assertTrue(any(x["title"] == "Garage" for x in self.state()["quests"]))
         self.assertFalse(any(x["title"] == "Garage" for x in self.s.quests_today("2099-01-01")))
 
+    def test_recipes(self):
+        full = {"kind": "recipe", "title": "Chili", "ingredients": "1 lb beef\nBeans", "steps": "Brown.\nSimmer.", "serves": 6, "minutes": 45}
+        self.s.do_save(full)
+        r = self.state()["recipes"][0]
+        self.assertNotIn("steps", r)
+        self.assertEqual(self.s.do_recipe({"id": r["id"]})["recipe"]["steps"], "Brown.\nSimmer.")
+        self.assertEqual(self.s.do_shop_many({"items": ["milk", "Beans", "1 lb beef", "beans"]})["added"], 2)  # Milk is on the list
+        with self.assertRaises(server.Bad):
+            self.s.do_save(dict(full, link="javascript:alert(1)"))
+        self.s.do_delete({"kind": "recipe", "id": r["id"]})
+        self.assertEqual(self.state()["recipes"], [])
+
+    def test_picture_setting_survives_a_rename(self):
+        kid = {"kind": "person", "id": self.kids[0], "color": "#112233", "kid": True}
+        self.s.do_save(dict(kid, name="A", pics=True))
+        self.s.do_save(dict(kid, name="B"))
+        self.assertEqual((self.state()["people"][0]["name"], self.state()["people"][0]["pics"]), ("B", 1))
+
     def test_photos(self):
         import base64
         self.s.do_photo({"person": self.kids[0], "data": base64.b64encode(b"\xff\xd8\xffabc").decode()})

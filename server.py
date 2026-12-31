@@ -54,6 +54,8 @@ CREATE TABLE IF NOT EXISTS quest_days(day TEXT NOT NULL, quest INTEGER NOT NULL 
   PRIMARY KEY(day, quest));
 CREATE TABLE IF NOT EXISTS quest_log(day TEXT NOT NULL, quest INTEGER NOT NULL REFERENCES quests(id),
   person INTEGER NOT NULL REFERENCES people(id), done INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, quest, person));
+CREATE TABLE IF NOT EXISTS recipes(id INTEGER PRIMARY KEY, title TEXT NOT NULL, icon TEXT, serves INTEGER, minutes INTEGER,
+  ingredients TEXT, steps TEXT, link TEXT, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS timers(id INTEGER PRIMARY KEY, name TEXT NOT NULL, ends REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS shopping(id INTEGER PRIMARY KEY, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
 """
@@ -63,7 +65,7 @@ COLUMNS = [("people", "topic", "TEXT"), ("events", "finish", "TEXT"), ("events",
            ("people", "seen", "TEXT"), ("sessions", "person", "INTEGER"), ("ledger", "by", "INTEGER"),
            ("people", "photo", "TEXT"), ("chores", "kind", "TEXT"), ("chores", "repeat", "TEXT"),
            ("chores", "every", "INTEGER"), ("chores", "start", "TEXT"), ("chores", "slot", "TEXT"),
-           ("chores", "icon", "TEXT"), ("chores", "notes", "TEXT"), ("done", "at", "TEXT")]
+           ("chores", "icon", "TEXT"), ("chores", "notes", "TEXT"), ("done", "at", "TEXT"), ("people", "pics", "INTEGER"), ("quests", "icon", "TEXT")]
 
 
 def fetch_json(url, body=None):
@@ -353,7 +355,7 @@ class Store:
 
     def quests_today(self, today):
         self.pick_quests(today)
-        quests = self.rows("SELECT id,title,quarters,kind,team FROM quests WHERE active=1 AND (kind='always' OR id IN "
+        quests = self.rows("SELECT id,title,icon,quarters,kind,team FROM quests WHERE active=1 AND (kind='always' OR id IN "
                            "(SELECT quest FROM quest_days WHERE day=?) OR (kind='once' AND id NOT IN "
                            "(SELECT quest FROM quest_log WHERE done=1 AND day<?))) ORDER BY kind='once' DESC,kind,id", today, today)
         for q in quests:
@@ -375,7 +377,7 @@ class Store:
     def state(self, first, last, parent):
         now = dt.datetime.now()
         today = now.date().isoformat()
-        people = self.rows("SELECT id,name,color,kid,substr(photo,1,8) AS photo,pin IS NOT NULL AS hasPin%s FROM people WHERE active=1 ORDER BY kid DESC,id"
+        people = self.rows("SELECT id,name,color,kid,COALESCE(pics,0) AS pics,substr(photo,1,8) AS photo,pin IS NOT NULL AS hasPin%s FROM people WHERE active=1 ORDER BY kid DESC,id"
                            % (",topic,seen" if parent else ""))
         for p in people:
             p["balance"] = self.balance(p["id"])
@@ -386,9 +388,11 @@ class Store:
                 "requests": self.rows("SELECT * FROM requests WHERE status='pending' ORDER BY id"),
                 "events": self.events_between(first, last),
                 "quests": self.quests_today(today),
-                "allQuests": self.rows("SELECT id,title,quarters,kind,team FROM quests WHERE active=1 "
+                "allQuests": self.rows("SELECT id,title,icon,quarters,kind,team FROM quests WHERE active=1 "
                                        "AND NOT (kind='once' AND id IN (SELECT quest FROM quest_log WHERE done=1 AND day<?)) "
                                        "ORDER BY kind,id", today) if parent else [],
+                "recipes": self.rows("SELECT id,title,icon,serves,minutes FROM recipes WHERE active=1 ORDER BY title COLLATE NOCASE"),
+                "effects": self.get("effects") != "0",
                 "timers": [{"id": t["id"], "name": t["name"], "left": round(t["ends"] - time.time(), 1)}
                            for t in self.rows("SELECT * FROM timers WHERE ends>? ORDER BY ends", time.time() - 600)],
                 "shopping": self.rows("SELECT id,title,done FROM shopping ORDER BY done,id"),
@@ -560,6 +564,27 @@ class Store:
         self.db.execute("INSERT INTO shopping(title) VALUES(?)", (text(body, "title"),))
         return {}
 
+    def do_recipe(self, body):
+        row = self.one("SELECT * FROM recipes WHERE id=? AND active=1", whole(body, "id", 1, 2 ** 53))
+        if not row:
+            raise Bad("That recipe was removed.")
+        return {"recipe": row}
+
+    def do_shop_many(self, body):
+        """Adds a recipe's ingredients, skipping what's already on the list."""
+        items = body.get("items")
+        if not isinstance(items, list) or not 0 < len(items) <= 100 or not all(isinstance(i, str) for i in items):
+            raise Bad("Nothing to add.")
+        have = {r["title"].lower() for r in self.rows("SELECT title FROM shopping WHERE done=0")}
+        added = 0
+        for item in items:
+            item = item.strip()[:80]
+            if item and item.lower() not in have:
+                self.do_shop_add({"title": item})
+                have.add(item.lower())
+                added += 1
+        return {"added": added}
+
     def do_shop_check(self, body):
         self.db.execute("UPDATE shopping SET done=? WHERE id=?",
                         (int(body.get("done") is True), whole(body, "id", 1, 2 ** 53)))
@@ -628,6 +653,8 @@ class Store:
     def do_options(self, body):
         if "familyName" in body:
             self.put("familyName", text(body, "familyName", 30))
+        if "effects" in body:
+            self.put("effects", "1" if body["effects"] is True else "0")
         if "randomCount" in body:
             self.put("randomCount", str(whole(body, "randomCount", 0, 6)))
         return {}
@@ -699,6 +726,8 @@ class Store:
             if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
                 raise Bad("Pick a color.")
             values = {"name": text(body, "name", 24), "color": color, "kid": int(body.get("kid") is True)}
+            if "pics" in body:
+                values["pics"] = int(body["pics"] is True)
             table = "people"
             if values["kid"] and body.get("id"):
                 self.stop_parent(whole(body, "id", 1, 2 ** 53))
@@ -729,9 +758,18 @@ class Store:
         elif kind == "quest":
             if body.get("when") not in ("always", "random", "once"):
                 raise Bad("Pick when it shows up.")
-            values = {"title": text(body, "title"), "quarters": whole(body, "stars", 1, 400),
-                      "kind": body["when"], "team": int(body.get("team") is True)}
+            values = {"title": text(body, "title"), "icon": extra(body, "icon", 40),
+                      "quarters": whole(body, "stars", 1, 400), "kind": body["when"], "team": int(body.get("team") is True)}
             table = "quests"
+        elif kind == "recipe":
+            link = extra(body, "link", 500)
+            if link and not re.match(r"https?://", link):
+                raise Bad("The link should start with https://")
+            values = {"title": text(body, "title"), "icon": extra(body, "icon", 40), "link": link,
+                      "ingredients": extra(body, "ingredients", 4000), "steps": extra(body, "steps", 8000)}
+            for key, most in (("serves", 100), ("minutes", 2880)):
+                values[key] = whole(body, key, 1, most) if body.get(key) is not None else None
+            table = "recipes"
         else:
             raise Bad("Unknown item.")
         keys = list(values)
@@ -760,7 +798,7 @@ class Store:
         if not isinstance(who, list) or not 0 < len(who) <= 30:
             raise Bad("Pick who it's for.")
         who = list(dict.fromkeys(self.person(p)["id"] for p in who))
-        values = {"title": text(body, "title"), "icon": extra(body, "icon", 16), "notes": extra(body, "notes", 300),
+        values = {"title": text(body, "title"), "icon": extra(body, "icon", 40), "notes": extra(body, "notes", 300),
                   "quarters": whole(body, "stars", 0, 400), "kind": kind, "repeat": repeat, "days": days,
                   "every": whole(body, "every", 1, 12) if kind == "chore" and "every" in body else 1,
                   "slot": slot, "start": None if kind == "routine" else
@@ -795,8 +833,8 @@ class Store:
         kind, item = body.get("kind"), whole(body, "id", 1, 2 ** 53)
         if kind == "event":
             self.db.execute("DELETE FROM events WHERE id=?", (item,))
-        elif kind in ("chore", "reward", "person", "quest"):
-            table = {"chore": "chores", "reward": "rewards", "person": "people", "quest": "quests"}[kind]
+        elif kind in ("chore", "reward", "person", "quest", "recipe"):
+            table = {"chore": "chores", "reward": "rewards", "person": "people", "quest": "quests", "recipe": "recipes"}[kind]
             if kind == "person":
                 self.stop_parent(item)
             self.db.execute("UPDATE %s SET active=0 WHERE id=?" % table, (item,))
@@ -872,7 +910,8 @@ class Store:
 
 
 OPEN = {"setup", "login", "toggle", "request", "quest", "timer_add", "timer_stop", "shop_add", "shop_check",
-        "shop_clear", "theme", "event_details"}
+        "shop_clear", "theme", "event_details", "recipe",
+        "shop_many"}
 PARENT = {"decide", "adjust", "ledger", "save", "delete", "reset", "alerts", "alert_test", "options", "place",
           "place_set", "set_pin", "logout", "photo"}
 
@@ -929,7 +968,7 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             size = -1
-        if not 0 <= size <= (90000 if self.path == "/api/photo" else 20000):
+        if not 0 <= size <= (90000 if self.path == "/api/photo" else 40000):
             self.close_connection = True
             return self.reply(413, {"error": "Too large"})
         raw = self.rfile.read(size)

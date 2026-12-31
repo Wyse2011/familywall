@@ -133,3 +133,23 @@ function inOrder(list) {
   function rank(c) { return (c.kind === "routine" ? 0 : 10) + ["morning", "", "afternoon", "evening"].indexOf(c.slot || ""); }
   return list.slice().sort(function (a, b) { return rank(a) - rank(b) || a.id - b.id; });
 }
+
+/* A picture for a chore that doesn't have an emoji yet, guessed from its name. */
+var GUESS = [[/teeth|tooth/, "🪥"], [/feed.*(dog|pup)/, "🐶🥣"], [/feed.*cat/, "🐱🥣"], [/feed.*chick/, "🐔🌽"], [/feed.*horse/, "🐴🥕"], [/feed.*(animal|cow)/, "🐄🌾"], [/walk.*dog/, "🐶🦮"], [/dog|pup/, "🐶"], [/cat\b|litter/, "🐱"], [/fish/, "🐟"], [/horse/, "🐴"], [/chicken|egg/, "🐔🥚"], [/reptile|lizard|gecko/, "🦎"], [/snake/, "🐍"],
+  [/dishwasher|dishes/, "🍽️🧼"], [/set.*table|table/, "🍽️"], [/make.*bed|\bbed\b/, "🛏️"], [/toy|living room/, "🧸🧺"], [/shower/, "🚿"], [/bath(room)?|toilet/, "🛁🧽"], [/wash.*hand/, "🧼🙌"], [/hair/, "💇"], [/trash|garbage|recycl/, "🗑️"], [/laundry|clothes away/, "🧺👕"], [/sock/, "🧦"], [/dress|clothes|pajama/, "👕"], [/ready.*school|backpack|school/, "🎒"], [/homework/, "✏️📚"], [/read|book/, "📚"], [/piano/, "🎹"], [/vacuum|sweep|floor/, "🧹"], [/wipe|counter|clean|scrub|dust/, "🧽"], [/plant|garden|flower/, "🪴💧"], [/snow|shovel/, "❄️⛏️"], [/leaves|rake/, "🍂"], [/car\b/, "🚗🧽"], [/med(s|icine)|pill|vitamin/, "💊"], [/workout|exercise/, "💪"], [/breakfast/, "🥣"], [/lunch/, "🥪"], [/dinner/, "🍲"], [/mail/, "📬"], [/wood/, "🪵"], [/water/, "💧"], [/screen|tv/, "📺"], [/movie/, "🎬🍿"], [/arcade|game/, "🕹️"], [/ice cream/, "🍦"], [/sleep/, "😴"]];
+function guessIcon(title) { var t = title.toLowerCase(), g = GUESS.find(function (x) { return x[0].test(t); }); return g ? g[1] : ""; }
+function iconOf(c) { return c.icon || guessIcon(c.title); }
+/* Splits text into emoji the way a person counts them. */
+function glyphs(s) {
+  if (window.Intl && Intl.Segmenter) return Array.from(new Intl.Segmenter().segment(s), function (x) { return x.segment; });
+  return s.match(/(?:[\ud800-\udbff][\udc00-\udfff]|[^\s])[\ufe0f\u200d]*/g) || [];
+}
+
+/* Recipes */
+function lines(s) { return (s || "").split(/\n+/).map(function (x) { return x.trim(); }).filter(Boolean); }
+function about(r) { return [r.minutes && (r.minutes < 60 ? r.minutes + " min" : Math.floor(r.minutes / 60) + " hr" + (r.minutes % 60 ? " " + r.minutes % 60 + " min" : "")), r.serves && "serves " + r.serves].filter(Boolean).join(" · "); }
+/* "Bake for 25 to 30 minutes" -> 25 minutes, for the timer button beside a step. */
+function stepTime(s) {
+  var m = /(\d+)(?:\s*(?:-|–|to)\s*\d+)?\s*(minutes?|mins?|hours?|hrs?)\b/i.exec(s), n = m && +m[1] * (/^h/i.test(m[2]) ? 60 : 1);
+  return n && n <= 1440 ? n : 0;
+}
