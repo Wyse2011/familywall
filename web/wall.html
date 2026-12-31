@@ -34,6 +34,7 @@ nav button{padding:0 1.15rem;font-size:1.7rem}
 .timer{background:var(--sky);color:#fff;border-radius:1.4rem;padding:.8rem 1.8rem;font-size:2rem;font-weight:700;display:flex;gap:1.2rem;align-items:center}
 .dark .timer{color:#0d1423}
 .timer b{font-size:2.8rem;font-variant-numeric:tabular-nums}
+.count{background:var(--card);border-radius:1.4rem;padding:.8rem 1.6rem;font-size:1.9rem;font-weight:700;display:flex;gap:1rem;align-items:center}.count b{color:var(--sky);font-size:2.3rem;font-weight:800;white-space:nowrap}
 .timer.ring{background:#c93a2b;color:#fff}
 .warn{background:#f7c948;color:#3b2a00;border-radius:1.4rem;padding:.8rem 1.8rem;font-size:1.9rem;font-weight:700}
 #cal{background:var(--card);border-radius:2rem;overflow:hidden;display:grid;min-height:0}
@@ -258,8 +259,8 @@ function draw() {
       el("div", { className: "dnum" }, String(d.getUTCDate())),
       view === "week" && w && (fc ? el("button", { className: "dwx", "aria-label": "Weather for " + shortDay(iso), onclick: function () { openSky(iso); } }, wx(fc.code, 1), el("div", {}, deg(fc.high), " ", el("span", {}, deg(fc.low)))) : el("div", { className: "dwx" })),
       evs.map(function (e) {
-        var c = e.people.length ? who(e.people[0]).color : dark ? "#8b9ab5" : "#5a6781";
-        return el("button", { className: "ev", style: { "--c": c, "--tint": splitFill(e.people.length ? e.people.map(function (p) { return who(p).color; }) : [c], dark ? "70" : "4d") }, onclick: function () { openEvent(e); } }, el("span", {}, times(e)), e.title,
+        var c = e.people.length ? who(e.people[0]).color : labelsOf(e).length ? labelsOf(e)[0].color : dark ? "#8b9ab5" : "#5a6781";
+        return el("button", { className: "ev", style: { "--c": c, "--tint": splitFill(e.people.length ? e.people.map(function (p) { return who(p).color; }) : [c], dark ? "70" : "4d") }, onclick: function () { openEvent(e); } }, el("span", {}, times(e)), named(e),
           view === "week" && e.place && el("span", {}, e.place), view === "week" && faces(e.people.map(who)));
       })));
   })(d);
@@ -360,7 +361,9 @@ function rewardSheet(pid) {
 function pretty(s) { var h = Math.floor(s / 3600), m = Math.floor(s / 60) % 60, x = s % 60; return (h ? h + ":" + (m < 10 ? "0" : "") : "") + m + ":" + (x < 10 ? "0" : "") + x; }
 function drawStrip() {
   var alerts = S && S.weather ? S.weather.alerts : [];
-  $("strip").replaceChildren.apply($("strip"), alerts.map(function (a) { return el("button", { className: "warn", onclick: function () { openSky(S.now.slice(0, 10)); } }, a.event); }).concat(timerEnds.map(function (t) {
+  $("strip").replaceChildren.apply($("strip"), alerts.map(function (a) { return el("button", { className: "warn", onclick: function () { openSky(S.now.slice(0, 10)); } }, a.event); }).concat((S ? S.countdowns : []).slice(0, 4).map(function (e) {
+    return el("button", { className: "count", onclick: function () { openEvent(e); } }, named(e), el("b", {}, howLong(e.left)));
+  })).concat(timerEnds.map(function (t) {
     var left = Math.ceil((t.end - performance.now()) / 1000);
     return el("button", { className: "timer" + (left <= 0 ? " ring" : ""), onclick: function () {
       if (left > 0 && t.sure !== true) { t.sure = true; return toast("Tap again to stop the " + t.name + " timer."); }
@@ -429,7 +432,7 @@ function openEvent(e) {
     send("event_details", out).then(function () { shut(); toast("Saved."); }).catch(oops);
   }
   open(function () {
-    return [el("h2", {}, e.title), el("p", {}, DAYS[d.getUTCDay()] + ", " + MONTHS[d.getUTCMonth()] + " " + d.getUTCDate() + (e.weekly ? ". Repeats weekly, so changes apply to every week." : "")),
+    return [el("h2", {}, named(e)), el("p", {}, DAYS[d.getUTCDay()] + ", " + MONTHS[d.getUTCMonth()] + " " + d.getUTCDate() + (e.weekly ? ". Repeats weekly, so changes apply to every week." : "")),
       el("div", { className: "chips" }, S.people.map(function (p) {
         return el("button", { className: "chip who", "aria-pressed": now.people.indexOf(p.id) >= 0, onclick: function () {
           var at = now.people.indexOf(p.id);

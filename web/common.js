@@ -165,3 +165,8 @@ function splitFill(colors, clear) {
   return "linear-gradient(115deg," + stops.join(",") + "),linear-gradient(var(--card),var(--card))";
 }
 function faces(people) { return people.length ? el("span", { className: "faces", title: listNames(people.map(function (p) { return p.name; })) }, people.map(face)) : null; }
+
+/* Labels: their emoji go in front of the name, and their color is used when nobody is picked. */
+function labelsOf(e) { return e.labels.map(function (id) { return S.labels.find(function (l) { return l.id === id; }); }).filter(Boolean); }
+function named(e) { var icons = labelsOf(e).map(function (l) { return l.icon || ""; }).join(""); return (icons && icons + " ") + e.title; }
+function howLong(n) { return n === 0 ? "Today!" : n === 1 ? "Tomorrow" : n + " days"; }

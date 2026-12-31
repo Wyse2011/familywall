@@ -56,6 +56,8 @@ CREATE TABLE IF NOT EXISTS quest_log(day TEXT NOT NULL, quest INTEGER NOT NULL R
   person INTEGER NOT NULL REFERENCES people(id), done INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, quest, person));
 CREATE TABLE IF NOT EXISTS recipes(id INTEGER PRIMARY KEY, title TEXT NOT NULL, icon TEXT, serves INTEGER, minutes INTEGER,
   ingredients TEXT, steps TEXT, link TEXT, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS labels(id INTEGER PRIMARY KEY, name TEXT NOT NULL, icon TEXT, color TEXT NOT NULL,
+  active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS timers(id INTEGER PRIMARY KEY, name TEXT NOT NULL, ends REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS shopping(id INTEGER PRIMARY KEY, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
 """
@@ -66,7 +68,7 @@ COLUMNS = [("people", "topic", "TEXT"), ("events", "finish", "TEXT"), ("events",
            ("people", "photo", "TEXT"), ("chores", "kind", "TEXT"), ("chores", "repeat", "TEXT"),
            ("chores", "every", "INTEGER"), ("chores", "start", "TEXT"), ("chores", "slot", "TEXT"),
            ("chores", "icon", "TEXT"), ("chores", "notes", "TEXT"), ("done", "at", "TEXT"), ("people", "pics", "INTEGER"), ("quests", "icon", "TEXT"),
-           ("ledger", "kind", "TEXT"), ("done", "shares", "TEXT")]
+           ("ledger", "kind", "TEXT"), ("done", "shares", "TEXT"), ("events", "labels", "TEXT"), ("events", "countdown", "INTEGER")]
 
 
 def fetch_json(url, body=None):
@@ -251,6 +253,12 @@ class Store:
             with self.db:
                 self.seed()
                 self.put("seeded", "1")
+        if self.get("labels") is None:
+            with self.db:
+                for name, icon, color in [("Birthday", "🎂", "#e8623f"), ("Anniversary", "❤️", "#b06fd0"), ("School", "🎒", "#c98a10"),
+                                          ("Appointment", "🩺", "#2a8fa8"), ("Sports", "⚽", "#3f9a4f"), ("Trip", "✈️", "#3b78d8")]:
+                    self.db.execute("INSERT INTO labels(name,icon,color) VALUES(?,?,?)", (name, icon, color))
+                self.put("labels", "1")
         with self.db:  # label the history from before entries had a kind
             self.db.execute("UPDATE ledger SET kind=CASE WHEN reason LIKE 'Reward: %' THEN 'reward' WHEN by IS NOT NULL THEN 'gift' "
                             "WHEN reason LIKE 'Unchecked: %' THEN 'undo' WHEN reason LIKE 'Quest: %' OR reason LIKE 'Team quest: %' "
@@ -345,7 +353,7 @@ class Store:
         out = []
         for ev in self.rows("SELECT * FROM events WHERE day<=? AND (weekly=1 OR day>=?)",
                             last.isoformat(), first.isoformat()):
-            ev["people"] = people_of(ev)
+            self.ready(ev)
             day = dt.date.fromisoformat(ev["day"])
             if ev["weekly"] and day < first:
                 day += dt.timedelta(((first - day).days + 6) // 7 * 7)
@@ -355,6 +363,26 @@ class Store:
                     break
                 day += dt.timedelta(7)
         return sorted(out, key=lambda e: (e["on"], e["start"] or "", e["title"]))
+
+    @staticmethod
+    def ready(ev):
+        ev["people"] = people_of(ev)
+        ev["labels"] = [int(n) for n in (ev["labels"] or "").split(",") if n]
+        return ev
+
+    def upcoming(self, ev, today):
+        """The next day an event falls on, or its own day if it's in the past."""
+        day = dt.date.fromisoformat(ev["day"])
+        if ev["weekly"] and day < today:
+            day += dt.timedelta(((today - day).days + 6) // 7 * 7)
+        return day
+
+    def countdowns(self, today):
+        out = []
+        for ev in self.rows("SELECT * FROM events WHERE countdown=1 AND (weekly=1 OR day>=?)", today.isoformat()):
+            day = self.upcoming(ev, today)
+            out.append(dict(self.ready(ev), on=day.isoformat(), left=(day - today).days))
+        return sorted(out, key=lambda e: (e["left"], e["start"] or ""))[:8]
 
     def random_count(self):
         return int(self.get("randomCount") or 2)
@@ -409,6 +437,8 @@ class Store:
                 "rewards": self.rows("SELECT id,title,quarters FROM rewards WHERE active=1 ORDER BY quarters"),
                 "requests": self.rows("SELECT * FROM requests WHERE status='pending' ORDER BY id"),
                 "events": self.events_between(first, last),
+                "countdowns": self.countdowns(now.date()),
+                "labels": self.rows("SELECT id,name,icon,color FROM labels WHERE active=1 ORDER BY id"),
                 "quests": self.quests_today(today),
                 "allQuests": self.rows("SELECT id,title,icon,quarters,kind,team FROM quests WHERE active=1 "
                                        "AND NOT (kind='once' AND id IN (SELECT quest FROM quest_log WHERE done=1 AND day<?)) "
@@ -601,6 +631,29 @@ class Store:
         self.db.execute("INSERT INTO shopping(title) VALUES(?)", (text(body, "title"),))
         return {}
 
+    def do_search(self, body):
+        """Finds events, past and future, by name, place, notes, person or label. Every word has to match."""
+        words = (extra(body, "q", 80) or "").lower().split()
+        label = whole(body, "label", 1, 2 ** 53) if body.get("label") else None
+        if not words and not label:
+            return {"events": [], "more": False}
+        today = dt.date.today()
+        people = {r["id"]: r["name"] for r in self.rows("SELECT id,name FROM people WHERE active=1")}
+        labels = {r["id"]: r["name"] for r in self.rows("SELECT id,name FROM labels WHERE active=1")}
+        found = []
+        for ev in self.rows("SELECT * FROM events"):
+            self.ready(ev)
+            if label and label not in ev["labels"]:
+                continue
+            about = " ".join([ev["title"], ev["place"] or "", ev["notes"] or ""] + [people.get(p, "") for p in ev["people"]]
+                             + [labels.get(n, "") for n in ev["labels"]]).lower()
+            if all(w in about for w in words):
+                day = self.upcoming(ev, today)
+                found.append(dict(ev, on=day.isoformat(), past=day < today))
+        ahead = sorted((e for e in found if not e["past"]), key=lambda e: (e["on"], e["start"] or ""))
+        past = sorted((e for e in found if e["past"]), key=lambda e: (e["on"], e["start"] or ""), reverse=True)
+        return {"events": (ahead + past)[:100], "more": len(found) > 100}
+
     def do_recipe(self, body):
         row = self.one("SELECT * FROM recipes WHERE id=? AND active=1", whole(body, "id", 1, 2 ** 53))
         if not row:
@@ -667,7 +720,7 @@ class Store:
             raise Bad("That event was removed.")
         full = {"kind": "event", "id": ev["id"], "title": ev["title"], "day": ev["day"], "start": ev["start"],
                 "finish": ev["finish"], "people": people_of(ev), "place": ev["place"], "notes": ev["notes"],
-                "weekly": bool(ev["weekly"])}
+                "weekly": bool(ev["weekly"]), "countdown": bool(ev["countdown"]), "labels": self.ready(dict(ev))["labels"]}
         full.update({k: body[k] for k in ("start", "finish", "people", "place", "notes") if k in body})
         return self.do_save(full)
 
@@ -814,7 +867,12 @@ class Store:
             values = {"title": text(body, "title"), "day": day_of(body.get("day")).isoformat(), "start": start,
                       "finish": finish, "person": who[0] if who else None, "who": ",".join(map(str, who)),
                       "place": extra(body, "place", 120), "notes": extra(body, "notes", 500),
-                      "weekly": int(body.get("weekly") is True)}
+                      "weekly": int(body.get("weekly") is True), "countdown": int(body.get("countdown") is True)}
+            labels = body.get("labels") or []
+            known = {r["id"] for r in self.rows("SELECT id FROM labels WHERE active=1")}
+            if not isinstance(labels, list) or len(labels) > 50:
+                raise Bad("Pick the labels again.")
+            values["labels"] = ",".join(str(n) for n in dict.fromkeys(n for n in labels if type(n) is int) if n in known)
             table = "events"
             before = self.one("SELECT * FROM events WHERE id=?", body["id"]) if body.get("id") else None
             self.alert_event(values, before)
@@ -824,6 +882,12 @@ class Store:
             values = {"title": text(body, "title"), "icon": extra(body, "icon", 40),
                       "quarters": whole(body, "stars", 1, 400), "kind": body["when"], "team": int(body.get("team") is True)}
             table = "quests"
+        elif kind == "label":
+            color = body.get("color")
+            if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+                raise Bad("Pick a color.")
+            values = {"name": text(body, "name", 30), "icon": extra(body, "icon", 20), "color": color}
+            table = "labels"
         elif kind == "recipe":
             link = extra(body, "link", 500)
             if link and not re.match(r"https?://", link):
@@ -896,8 +960,8 @@ class Store:
         kind, item = body.get("kind"), whole(body, "id", 1, 2 ** 53)
         if kind == "event":
             self.db.execute("DELETE FROM events WHERE id=?", (item,))
-        elif kind in ("chore", "reward", "person", "quest", "recipe"):
-            table = {"chore": "chores", "reward": "rewards", "person": "people", "quest": "quests", "recipe": "recipes"}[kind]
+        elif kind in ("chore", "reward", "person", "quest", "recipe", "label"):
+            table = {"chore": "chores", "reward": "rewards", "person": "people", "quest": "quests", "recipe": "recipes", "label": "labels"}[kind]
             if kind == "person":
                 self.stop_parent(item)
             self.db.execute("UPDATE %s SET active=0 WHERE id=?" % table, (item,))
@@ -974,7 +1038,7 @@ class Store:
 
 OPEN = {"setup", "login", "toggle", "request", "quest", "timer_add", "timer_stop", "shop_add", "shop_check",
         "shop_clear", "theme", "event_details", "recipe",
-        "shop_many"}
+        "shop_many", "search"}
 PARENT = {"decide", "adjust", "ledger", "save", "delete", "reset", "alerts", "alert_test", "options", "place",
           "place_set", "set_pin", "logout", "photo"}
 

@@ -60,6 +60,8 @@ input[type=color]{padding:4px}input[type=checkbox]{width:24px;min-height:24px;fl
 .led .ic{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none}.led svg{width:20px;height:20px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.led .sub{font-size:13px}.amt{text-align:right;flex:none}.amt b{display:block;font-size:18px}.late{color:var(--red)}
 .did{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .fam{display:flex;align-items:center;gap:12px;margin-bottom:8px}.fam .item{margin:0}.snap{position:relative;background:none;padding:4px;flex:none}.snap .face{width:56px;height:56px}.snap em{position:absolute;right:0;bottom:0;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--on);font-style:normal;font-size:15px;display:grid;place-items:center}
+.people.wraps{flex-wrap:wrap}.card .pill{background:var(--page)}.find{padding:0 8px;flex:none;background:var(--card)}.find svg{width:20px;height:20px;fill:none;stroke-width:2.4;stroke-linecap:round}.hit{margin-bottom:8px}.hit .sub{margin:0 0 3px 4px;font-weight:600}.hit .ev{margin:0}
+.downs{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px}.downs::-webkit-scrollbar{display:none}.downs button{flex:none;min-width:130px;max-width:190px;background:var(--solid);border-radius:16px;padding:12px 14px;text-align:left;font-size:14px;line-height:1.3}.downs b{display:block;font-size:22px;font-weight:800}.downs span{display:block;font-size:12px;opacity:.8}
 .whos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 14px}
 .whos button{background:var(--page);border:3px solid transparent;border-radius:16px;padding:16px 6px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:17px}
 .whos button[aria-pressed=true]{border-color:var(--ink)}.whos .face{width:64px;height:64px;font-size:28px}
@@ -168,7 +170,7 @@ function refresh() {
   return load().then(function () {
     var key = JSON.stringify(Object.assign({}, S, { now: 0, timers: 0, weather: S.weather && S.weather.place }));
     /* Star history keeps its place while someone is reading back through it. */
-    if (editing || key === seen || (tab === "history" && seen)) return;
+    if (editing || key === seen || ((tab === "history" || tab === "search") && place.split(",")[0] === tab)) return;
     seen = key; draw();
   });
 }
@@ -192,7 +194,7 @@ function draw() {
     if (t[0] === tab) b.setAttribute("aria-current", "page");
     return b;
   }));
-  ({ home: drawHome, calendar: drawCalendar, stars: drawStars, chores: drawChores, shop: drawShop, rewards: drawRewards, family: drawFamily, settings: drawSettings, recipes: drawRecipes, history: drawHistory, me: drawMe })[tab]();
+  ({ home: drawHome, calendar: drawCalendar, stars: drawStars, chores: drawChores, shop: drawShop, rewards: drawRewards, family: drawFamily, settings: drawSettings, recipes: drawRecipes, history: drawHistory, search: drawSearch, labels: drawLabels, me: drawMe })[tab]();
 }
 /* ---- Home ---- */
 /* The phone's own back button closes a form first, then returns to Home. */
@@ -215,6 +217,7 @@ window.addEventListener("popstate", function () {
 var ICONS = {
   routine: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.7 1.7M17.3 17.3L19 19M5 19l1.7-1.7M17.3 6.7L19 5",
   recipes: "M4 11h16v5a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM2 11h20M9 3c-1 1.5 1 2.5 0 4M14 3c-1 1.5 1 2.5 0 4",
+  search: "M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20.5 20.5",
   home: "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
   calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", chores: "M4 6l2 2 3-4M4 16l2 2 3-4M13 7h7M13 17h7", rewards: "M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C8 7 7 3 9.5 3S12 7 12 7s0-4 2.5-4S16 7 12 7",
   shop: "M3 4h3l2 11h10l2-8H7M10 20h.01M17 20h.01", stars: "M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.2l-5.6 3 1.1-6.2L3 9.6l6.2-.9z", quests: "M8 12V6a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 7c-3 0-4-2-7-6.5 1-1.5 2.5-1 4 .5",
@@ -230,7 +233,7 @@ var TONES = { routine: ["#ffe9b0", "#7d5600"], home: ["#dde3ec", "#43506a"], cal
 function badge(name) { return el("span", { className: "ic", style: { background: TONES[name][0] } }, icon(name, TONES[name][1])); }
 function soon(e) {
   return el("button", { className: "ev soon", style: paint(e), onclick: function () { leave(); tab = "calendar"; view = "day"; cursor = e.on; draw(); editEvent(e); } },
-    el("span", { className: "grow" }, e.title, el("span", { className: "t" }, times(e) + (e.place ? " · " + e.place : ""))), going(e));
+    el("span", { className: "grow" }, named(e), el("span", { className: "t" }, times(e) + (e.place ? " · " + e.place : ""))), going(e));
 }
 function drawHome() {
   var today = S.now.slice(0, 10), next = isoDay(addDays(parseDay(today), 1)), t = parseDay(today);
@@ -247,6 +250,9 @@ function drawHome() {
       tile("calendar", "Calendar"), tile("chores", "Chores", 0, function () { folk = 0; openTab("chores"); }), tile("rewards", "Rewards"),
       tile("shop", "Shopping", need), tile("stars", "Stars", S.requests.length), tile("quests", "Up for grabs", 0, function () { folk = -1; openTab("chores"); }),
       tile("recipes", "Recipes"), tile("family", "Family"), tile("settings", "Settings")),
+    S.countdowns.length > 0 && el("h2", {}, "Counting down"), S.countdowns.length > 0 && el("div", { className: "downs" }, S.countdowns.map(function (e) {
+      return el("button", { style: paint(e), onclick: function () { leave(); tab = "calendar"; view = "day"; go(e.on); editEvent(e); } }, el("b", {}, howLong(e.left)), named(e), el("span", {}, shortDay(e.on)));
+    })),
     el("h2", {}, DAYS[t.getUTCDay()] + ", " + MONTHS[t.getUTCMonth()] + " " + t.getUTCDate()), on(today).length ? on(today).map(soon) : el("p", { className: "sub" }, "Nothing planned today."),
     on(next).length > 0 && el("h2", {}, "Tomorrow"), on(next).map(soon));
 }
@@ -403,6 +409,13 @@ function form(title, fields, save, remove) {
       controls[f.key] = function () { return chosen; };
       return [el("label", {}, f.label), whoPicker(chosen)];
     }
+    if (f.type === "labels") {
+      var tags = f.value.slice();
+      controls[f.key] = function () { return tags; };
+      return [el("label", {}, f.label), el("div", { className: "people wraps" }, S.labels.map(function (l) {
+        return pillBox(tags.indexOf(l.id) >= 0, l, function (e) { var at = tags.indexOf(l.id); if (at >= 0) tags.splice(at, 1); else tags.push(l.id); e.currentTarget.setAttribute("aria-pressed", at < 0); });
+      }))];
+    }
     if (f.type === "check") {
       input = el("input", { type: "checkbox", id: id, checked: !!f.value });
       controls[f.key] = function () { return input.checked; };
@@ -443,7 +456,7 @@ function remover(kind, id) { return id ? function () { act("delete", { kind: kin
 
 /* ---- Calendar ---- */
 var SHORT = MONTHS.map(function (m) { return m.slice(0, 3); });
-function tone(e) { return e.people.length && person(e.people[0]) ? person(e.people[0]).color : isDark(S) ? "#8b9ab5" : "#5a6781"; }
+function tone(e) { return e.people.length && person(e.people[0]) ? person(e.people[0]).color : labelsOf(e).length ? labelsOf(e)[0].color : isDark(S) ? "#8b9ab5" : "#5a6781"; }
 /* A see-through version of the color, laid over the card so grid lines don't show through. */
 function paint(e, soft) {
   var on = e.people.map(person).filter(Boolean).map(function (p) { return p.color; });
@@ -451,8 +464,40 @@ function paint(e, soft) {
 }
 function going(e) { return faces(e.people.map(person).filter(Boolean)); }
 function eventsOn(iso) { return S.events.filter(function (e) { return e.on === iso && (!only || !e.people.length || e.people.indexOf(only) >= 0); }); }
+function pillBox(on, p, press) { return el("button", { type: "button", className: "pill", style: { "--c": p.color }, "aria-pressed": on, onclick: press }, (p.icon ? p.icon + " " : "") + p.name); }
+/* ---- Search ---- */
+var seek = { q: "", label: 0 }, hits = 0;
+function drawSearch() {
+  var list = el("div", {}), wait, box = el("input", { id: "seek", type: "search", value: seek.q, placeholder: "Name, place, person or notes", "aria-label": "Search events", maxLength: 80, oninput: function () { seek.q = box.value; clearTimeout(wait); wait = setTimeout(look, 250); } });
+  function look() {
+    var mine = ++hits;
+    api("search", { q: seek.q, label: seek.label }).then(function (d) {
+      if (mine !== hits || !list.isConnected) return;
+      var today = S.now.slice(0, 10);
+      function part(title, some) {
+        return some.length ? [el("h2", {}, title)].concat(some.map(function (e) {
+          return el("div", { className: "hit" }, el("div", { className: "sub" }, (e.on === today ? "Today" : shortDay(e.on)) + (e.on.slice(0, 4) !== today.slice(0, 4) ? ", " + e.on.slice(0, 4) : "") + (e.weekly ? " · every week" : "")), row(e));
+        })) : [];
+      }
+      var found = part("Coming up", d.events.filter(function (e) { return !e.past; })).concat(part("Past", d.events.filter(function (e) { return e.past; })));
+      if (!found.length) found = [el("p", { className: "sub", style: { "margin-top": "16px" } }, seek.q.trim() || seek.label ? "Nothing found." : "Type a word, or tap a label. Past events are included.")];
+      if (d.more) found.push(el("p", { className: "sub" }, "Showing the first 100. Add another word to narrow it down."));
+      list.replaceChildren.apply(list, found);
+    }).catch(oops);
+  }
+  show(el("h1", {}, "Search"), box, el("div", { className: "people wraps" }, S.labels.map(function (l) { return pillBox(seek.label === l.id, l, function () { seek.label = seek.label === l.id ? 0 : l.id; draw(); }); })), list);
+  look();
+}
+function drawLabels() {
+  show(el("h1", {}, "Labels"), el("button", { className: "main", onclick: function () { editLabel(); } }, "Add a label"), el("p", { className: "sub", style: { margin: "10px 0" } }, "Put these on events. The emoji shows in front of the event's name."),
+    S.labels.map(function (l) { return el("button", { className: "item", style: { "--c": l.color }, onclick: function () { editLabel(l); } }, (l.icon ? l.icon + " " : "") + l.name); }));
+}
+function editLabel(l) {
+  l = l || {};
+  form(l.id ? "Edit label" : "New label", [{ key: "name", label: "Name", value: l.name || "" }, { key: "icon", label: "Emoji", value: l.icon || "" }, { key: "color", label: "Color", type: "color", value: l.color || "#3b78d8" }], saver("label", l.id), remover("label", l.id));
+}
 function row(e) {
-  return el("button", { className: "ev soon", style: paint(e), onclick: function () { editEvent(e); } }, el("span", { className: "grow" }, e.title, el("span", { className: "t" }, times(e) + (e.place ? " · " + e.place : ""))), going(e));
+  return el("button", { className: "ev soon", style: paint(e), onclick: function () { editEvent(e); } }, el("span", { className: "grow" }, named(e), el("span", { className: "t" }, times(e) + (e.place ? " · " + e.place : ""))), going(e));
 }
 function go(iso, v) {
   var moved = iso.slice(0, 7) !== cursor.slice(0, 7);
@@ -478,7 +523,7 @@ function drawCalendar() {
       el("button", { className: "now", onclick: function () { place = ""; go(today); } }, "Today"),
       el("button", { className: "nav", "aria-label": "Earlier", onclick: function () { step(-1); } }, "‹"), el("button", { className: "nav", "aria-label": "Later", onclick: function () { step(1); } }, "›")),
     el("div", { className: "seg" }, [["day", "Day"], ["week", "Week"], ["month", "Month"]].map(function (v) { return el("button", { "aria-pressed": view === v[0], onclick: function () { go(cursor, v[0]); } }, v[1]); })),
-    el("div", { className: "people" }, el("button", { className: "pill", style: { "--c": "var(--soft)" }, "aria-pressed": !only, onclick: function () { only = 0; draw(); } }, "Everyone"),
+    el("div", { className: "people" }, el("button", { className: "pill find", "aria-label": "Search events", onclick: function () { openTab("search"); } }, icon("search", "currentColor")), el("button", { className: "pill", style: { "--c": "var(--soft)" }, "aria-pressed": !only, onclick: function () { only = 0; draw(); } }, "Everyone"),
       S.people.map(function (p) { return el("button", { className: "pill", style: { "--c": p.color }, "aria-pressed": only === p.id, onclick: function () { only = only === p.id ? 0 : p.id; draw(); } }, face(p), p.name); })));
   if (view === "day") {
     var strip = el("div", { className: "strip" });
@@ -488,7 +533,7 @@ function drawCalendar() {
     head.append(strip);
     if (forecast(cursor)) head.append(el("div", { className: "wxline" }, forecast(cursor)));
     head.append(el("div", { className: "allday" }, eventsOn(cursor).filter(function (e) { return !e.start; }).map(function (e) {
-      return el("button", { className: "block", style: paint(e), onclick: function () { editEvent(e); } }, el("div", { className: "txt" }, e.title, el("span", {}, "All day" + (e.place ? " · " + e.place : ""))), going(e));
+      return el("button", { className: "block", style: paint(e), onclick: function () { editEvent(e); } }, el("div", { className: "txt" }, named(e), el("span", {}, "All day" + (e.place ? " · " + e.place : ""))), going(e));
     })));
   }
   var fresh = place !== [tab, view, cursor].join();
@@ -520,7 +565,7 @@ function dayView(today) {
     group.forEach(function (g) { var c = 0; while (ends[c] > g.a) c++; ends[c] = g.z; g.col = c; });
     group.forEach(function (g) {
       grid.append(el("button", { className: "block" + (g.z - g.a >= 75 ? " tall" : ""), style: Object.assign({ top: g.a * 56 / 60 + "px", height: (g.z - g.a) * 56 / 60 - 2 + "px", left: 100 * g.col / ends.length + "%", width: "calc(" + 100 / ends.length + "% - 3px)" }, paint(g.e)), onclick: function () { editEvent(g.e); } },
-        el("div", { className: "txt" }, g.e.title, g.z - g.a >= 45 && el("span", {}, times(g.e) + (g.e.place ? " · " + g.e.place : ""))), going(g.e)));
+        el("div", { className: "txt" }, named(g.e), g.z - g.a >= 45 && el("span", {}, times(g.e) + (g.e.place ? " · " + g.e.place : ""))), going(g.e)));
     });
     group = [];
   }
@@ -545,7 +590,7 @@ function monthView(d, today) {
   for (i = 0; i < weeks; i++) (function (iso) {
     var list = eventsOn(iso);
     box.append(el("button", { className: (iso === cursor ? "is " : "") + (iso === today ? "tod " : "") + (iso.slice(0, 7) !== cursor.slice(0, 7) ? "out" : ""), "aria-label": MONTHS[+iso.slice(5, 7) - 1] + " " + +iso.slice(8) + ", " + list.length + " events", onclick: function () { go(iso); } },
-      el("b", {}, String(+iso.slice(8))), list.slice(0, 2).map(function (e) { return el("s", { style: paint(e) }, e.title); }), list.length > 2 && el("em", {}, "+" + (list.length - 2))));
+      el("b", {}, String(+iso.slice(8))), list.slice(0, 2).map(function (e) { return el("s", { style: paint(e) }, named(e)); }), list.length > 2 && el("em", {}, "+" + (list.length - 2))));
   })(isoDay(addDays(first, i)));
   var picked = eventsOn(cursor);
   return [box, el("h2", {}, DAYS[d.getUTCDay()] + ", " + MONTHS[d.getUTCMonth()] + " " + d.getUTCDate())].concat(picked.length ? picked.map(row) : [el("div", { className: "free" }, "Nothing planned")]);
@@ -576,7 +621,8 @@ function editEvent(e) {
     { key: "day", label: e.weekly ? "First date" : "Date", type: "date", value: e.day || cursor },
     { key: "start", label: "Starts (leave empty for all day)", type: "time", value: e.start || "" }, { key: "finish", label: "Ends (optional)", type: "time", value: e.finish || "" },
     { key: "place", label: "Where (optional)", value: e.place || "" }, { key: "notes", label: "Notes (optional)", type: "area", value: e.notes || "" },
-    { key: "weekly", label: "Repeats every week", type: "check", value: e.weekly }], saver("event", e.id), remover("event", e.id));
+    { key: "labels", label: "Labels (add your own under Settings)", type: "labels", value: e.labels || [] },
+    { key: "weekly", label: "Repeats every week", type: "check", value: e.weekly }, { key: "countdown", label: "Count down the days on the wall and Home", type: "check", value: e.countdown }], saver("event", e.id), remover("event", e.id));
   if (e.place) app.append(el("a", { className: "linkbtn", style: { "margin-left": "14px" }, href: "https://www.google.com/maps/search/?api=1&query=" + encodeURIComponent(e.place), target: "_blank", rel: "noopener" }, "Open in Maps"));
 }
 
@@ -797,6 +843,7 @@ function drawSettings() {
   show(el("h1", {}, "Settings"),
     el("h2", {}, "Weather"), el("p", { className: "sub" }, place ? "Showing " + place + "." : "Pick your town to see the forecast on the wall."), el("button", { style: { "margin-top": "8px" }, onclick: findPlace }, place ? "Change town" : "Pick a town"),
     el("h2", {}, "Live weather"), el("p", { className: "sub" }, "Moving snow, rain, clouds or sun on the wall, to match the weather."), el("button", { style: { "margin-top": "8px" }, "aria-pressed": S.effects, onclick: function () { act("options", { effects: !S.effects }, S.effects ? "Live weather is off." : "Live weather is on."); } }, S.effects ? "Turn off" : "Turn on"),
+    el("h2", {}, "Event labels"), el("p", { className: "sub" }, S.labels.map(function (l) { return (l.icon ? l.icon + " " : "") + l.name; }).join(", ")), el("button", { style: { "margin-top": "8px" }, onclick: function () { openTab("labels"); } }, "Change labels"),
     el("h2", {}, "Colors"), el("div", { className: "acts", style: { "margin-top": 0 } }, [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(function (m) {
       return el("button", { className: S.theme === m[0] ? "main" : "", style: S.theme === m[0] ? {} : { background: "var(--card)" }, "aria-pressed": S.theme === m[0], onclick: function () { act("theme", { mode: m[0] }); } }, m[1]);
     })), el("p", { className: "sub", style: { "margin-top": "6px" } }, "Auto turns dark at sunset."),

@@ -257,6 +257,28 @@ class Checks(unittest.TestCase):
         self.assertEqual([r["kind"] for r in page["rows"]], ["gift", "task", "gift"])
         self.assertEqual(page["totals"]["earned"] + page["totals"]["given"], self.s.balance(self.kids[0]))
 
+    def test_countdowns_labels_and_search(self):
+        s, (a, b) = self.s, self.kids
+        label = self.state()["labels"][0]["id"]
+        soon, old = (DAY + dt.timedelta(40)).isoformat(), (DAY - dt.timedelta(10)).isoformat()
+        base = {"kind": "event", "people": [a], "labels": [label, 999], "countdown": True}
+        s.do_save(dict(base, title="Party at Nana's", day=soon, place="Butte"))
+        s.do_save(dict(base, title="Old party", day=old))
+        s.do_save(dict(base, title="Club", day=old, weekly=True, labels=[]))
+        downs = self.state()["countdowns"]
+        self.assertEqual([(e["title"], e["left"]) for e in downs], [("Club", 4), ("Party at Nana's", 40)])  # outside the loaded week too
+        self.assertEqual(downs[1]["labels"], [label])
+        s.do_event_details({"id": downs[1]["id"], "notes": "Bring cake"})  # the wall keeps both
+        self.assertEqual((self.state()["countdowns"][1]["labels"], self.state()["countdowns"][1]["notes"]), ([label], "Bring cake"))
+        def find(**k):
+            return [e["title"] for e in s.do_search(k)["events"]]
+        self.assertEqual(find(q="PARTY"), ["Birthday party", "Party at Nana's", "Old party"])
+        self.assertEqual((find(q="cake butte"), find(q="party", label=label), find(q=""), find(q="100%")),
+                         (["Party at Nana's"], ["Party at Nana's", "Old party"], [], []))
+        self.assertIn("Dentist", find(q="leo"))
+        s.do_delete({"kind": "label", "id": label})
+        self.assertEqual(find(q="nana"), ["Party at Nana's"])
+
     def test_photos(self):
         import base64
         self.s.do_photo({"person": self.kids[0], "data": base64.b64encode(b"\xff\xd8\xffabc").decode()})
