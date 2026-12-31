@@ -900,5 +900,6 @@ function pollCmd() {
 }
 setInterval(function () { if (!document.hidden) pollCmd().catch(function () {}); }, 1200);
 </script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});</script>
 </body>
 </html>

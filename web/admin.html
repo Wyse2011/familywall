@@ -7,6 +7,9 @@
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
 <link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Family Wall">
 <meta name="theme-color" content="#17233f">
 <style>
 @font-face{font-family:Figtree;src:url(/font.woff2) format("woff2");font-weight:300 900;font-display:swap}
@@ -1125,5 +1128,6 @@ function alertsFor(p) {
 window.addEventListener("hashchange", function () { if (/^#(names|chore)=/.test(location.hash) && S) { editing = false; draw(); } });
 (function loop() { refresh().catch(oops).then(function () { setTimeout(loop, 5000); }); })();
 </script>
+<script>if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(function () {});</script>
 </body>
 </html>
