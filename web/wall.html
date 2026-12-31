@@ -8,10 +8,11 @@
 <style>
 :root{--ink:#17233f;--on:#fff;--soft:#5a6781;--line:#d3dcea;--page:#e6edf6;--card:#fff;--now:#fff6dc;--nowink:#8a5a00;--empty:#dce3ee;--gold:#f2b01e;--sky:#3d83d1;--u:clamp(9px,1.18vmin,17px)}
 .dark{--ink:#edf2fb;--on:#111a2c;--soft:#a5b3cc;--line:#2c3a56;--page:#0d1423;--card:#18223a;--now:#2b2a2c;--nowink:#f5c65a;--empty:#33425f;--sky:#7db4f0}
+.dark{color-scheme:dark}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html{font-size:var(--u)}
 body{height:100vh;overflow:hidden;background:var(--page);color:var(--ink);font:1.6rem/1.3 "Nunito","Avenir Next","Segoe UI",Roboto,system-ui,sans-serif;user-select:none;-webkit-user-select:none;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;gap:1.4rem;padding:2rem}
-button,input{font:inherit;color:inherit}
+button,input,textarea{font:inherit;color:inherit}
 button{border:0;background:none;cursor:pointer;text-align:left}
 button:focus-visible,input:focus-visible{outline:.3rem solid var(--sky);outline-offset:.2rem}
 header{display:grid;grid-template-columns:auto 1fr auto;gap:1.4rem 2rem;align-items:end}
@@ -49,7 +50,7 @@ nav button[aria-pressed=true],.chip[aria-pressed=true]{background:var(--ink);col
 html:not(.dark) .wx .moon{fill:#7d8db0}
 .today{background:var(--now)}.today .dnum{color:var(--nowink)}
 .other{opacity:.45}
-.ev{border-radius:.9rem;padding:.6rem .5rem .6rem .6rem;margin-bottom:.7rem;background:var(--tint);border-left:.5rem solid var(--c);font-weight:700;font-size:1.45rem;line-height:1.2;overflow-wrap:anywhere}
+.ev{display:block;width:100%;border-radius:.9rem;padding:.6rem .5rem .6rem .6rem;margin-bottom:.7rem;background:var(--tint);border-left:.5rem solid var(--c);font-weight:700;font-size:1.45rem;line-height:1.2;overflow-wrap:anywhere}
 .ev span{display:block;font-size:1.35rem;font-weight:600;color:var(--soft)}
 .dots{display:flex;gap:.4rem;margin:.4rem 0 .1rem}.dots i{width:1.1rem;height:1.1rem;border-radius:50%}
 .month .ev{font-size:1.2rem;padding:.2rem .5rem;margin-bottom:.3rem;border-left-width:.35rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -89,6 +90,11 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
 .panel .chip{background:var(--page)}.panel .chip[aria-pressed=true]{background:var(--ink)}
 .chips{display:flex;flex-wrap:wrap;gap:.9rem}
 .add{display:flex;gap:.9rem;margin-top:1rem}.add input{flex:1;min-width:0;background:var(--page);border:0;border-radius:1.2rem;padding:0 1.6rem;min-height:5.4rem;font-size:2rem;user-select:text;-webkit-user-select:text}
+.field{display:block;margin-top:1.4rem;font-size:1.7rem;font-weight:700}
+.field input,.field textarea{display:block;width:100%;margin-top:.5rem;background:var(--page);border:0;border-radius:1.2rem;padding:1.2rem 1.6rem;min-height:5.4rem;font-size:2rem;font-weight:600;user-select:text;-webkit-user-select:text}
+.field textarea{min-height:11rem;resize:none}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.pair>*{min-width:0}
+.panel .who{display:flex;align-items:center;gap:.8rem}.who i{width:1.5rem;height:1.5rem;border-radius:50%}
 .reward{display:grid;grid-template-columns:1fr auto;gap:.6rem 1.6rem;align-items:center;width:100%;padding:1.4rem;border-radius:1.4rem;background:var(--page);margin-bottom:1rem;font-size:2.1rem;font-weight:700}
 .reward .cost{display:flex;gap:.4rem;align-items:center}
 .bar{grid-column:1/-1;height:1rem;border-radius:1rem;background:var(--empty);overflow:hidden}
@@ -176,7 +182,7 @@ function load() {
     timerEnds = data.timers.map(function (t) { return { id: t.id, name: t.name, end: performance.now() + t.left * 1000 }; });
     applyTheme(S); drawClock(); drawStrip();
     var key = JSON.stringify([Object.assign({}, data, { now: 0, timers: 0 }), view, isoDay(span()[0]), isoDay(today()), isDark(S)]);
-    if (key !== lastSeen) { lastSeen = key; draw(); if (sheet && document.activeElement.tagName !== "INPUT") redrawSheet(); }
+    if (key !== lastSeen) { lastSeen = key; draw(); if (sheet && !/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName)) redrawSheet(); }
   });
 }
 function send(path, body) { return api(path, body).then(load); }
@@ -221,7 +227,7 @@ function draw() {
       view === "week" && w && el("div", { className: "dwx" }, fc && [wx(fc.code, 1), el("div", {}, deg(fc.high), " ", el("span", {}, deg(fc.low)))]),
       evs.map(function (e) {
         var c = e.people.length ? who(e.people[0]).color : dark ? "#8b9ab5" : "#5a6781";
-        return el("div", { className: "ev", style: { "--c": c, "--tint": c + (dark ? "4d" : "1f") } }, el("span", {}, times(e)), e.title,
+        return el("button", { className: "ev", style: { "--c": c, "--tint": c + (dark ? "4d" : "1f") }, onclick: function () { openEvent(e); } }, el("span", {}, times(e)), e.title,
           view === "week" && e.people.length > 1 && el("div", { className: "dots" }, e.people.map(function (p) { return el("i", { style: { background: who(p).color }, title: who(p).name }); })),
           view === "week" && e.place && el("span", {}, e.place));
       })));
@@ -233,7 +239,8 @@ function draw() {
   var need = S.shopping.filter(function (i) { return !i.done; }).length;
   $("shop").textContent = "Shopping" + (need ? " · " + need : "");
   $("mode").textContent = dark ? "Light" : "Dark";
-  $("sky").hidden = !w;
+  $("sky").hidden = false;
+  if (!w) $("sky").replaceChildren(el("span", {}, !S.town ? "Set up weather" : S.weatherFailed ? "Weather can't load" : "Getting weather…"));
   if (w) $("sky").replaceChildren(wx(w.now.code, w.now.day), el("b", {}, deg(w.now.temp)), el("div", {}, el("span", {}, sky(w.now.code)), el("span", {}, "Feels " + deg(w.now.feels))));
   $("quests").replaceChildren.apply($("quests"), S.quests.length && kids().length ? [el("h2", {}, "Up for grabs"), el("div", { className: "qs" }, S.quests.map(drawQuest))] : []);
   $("kids").replaceChildren.apply($("kids"), kids().length ? kids().map(drawKid) : [el("div", { className: "kid" }, el("div", { className: "none" }, "Open this address on your phone with /phone on the end to add your kids."))]);
@@ -337,8 +344,48 @@ function moon() {
   var age = ((clockBase + performance.now() - Date.UTC(2000, 0, 6, 18, 14)) / 864e5) % 29.530588;
   return ["New moon", "Waxing crescent", "First quarter", "Waxing gibbous", "Full moon", "Waning gibbous", "Last quarter", "Waning crescent"][Math.floor(age / 29.530588 * 8 + .5) % 8];
 }
+function townSheet() {
+  if (S.town) return [el("h2", {}, S.weather ? "Weather is ready" : S.weatherFailed ? "Weather can't load" : "Getting weather"),
+    el("p", {}, S.weather ? "Showing " + S.town + "." : S.weatherFailed ? "The server couldn't reach the weather service for " + S.town + ". It tries again every 2 minutes, so check that the server has internet." : "Looking up " + S.town + ". This takes a few seconds.")];
+  var box = el("input", { placeholder: "Town or ZIP code", maxLength: 80, "aria-label": "Town or ZIP code" }), list = el("div", {});
+  return [el("h2", {}, "Set up weather"), el("p", {}, "Which town should the forecast be for?"),
+    el("form", { className: "add", onsubmit: function (e) {
+      e.preventDefault(); if (!box.value.trim()) return;
+      api("place", { query: box.value }).then(function (d) {
+        list.replaceChildren.apply(list, d.places.length ? d.places.map(function (p) { return el("button", { className: "big plain", type: "button", onclick: function () { send("place_set", p).then(redrawSheet).catch(oops); } }, p.name); }) : [el("p", {}, "Nothing found. Try just the town name or ZIP code.")]);
+      }).catch(oops);
+    } }, box, el("button", { className: "chip", type: "submit" }, "Search")), list];
+}
+
+/* Tap an event to see it and fill in the details. Only what was changed is sent. */
+function openEvent(e) {
+  var was = { start: e.start || "", finish: e.finish || "", place: e.place || "", notes: e.notes || "", people: e.people.slice() };
+  var now = Object.assign({}, was, { people: e.people.slice() }), d = parseDay(e.on);
+  function field(tag, key, label, more) {
+    var box = el(tag, Object.assign({ id: "e-" + key, value: now[key], oninput: function () { now[key] = box.value; } }, more));
+    return el("label", { className: "field" }, label, box);
+  }
+  function save() {
+    var out = { id: e.id }, key;
+    for (key in was) if (String(was[key]) !== String(now[key])) out[key] = now[key];
+    send("event_details", out).then(function () { shut(); toast("Saved."); }).catch(oops);
+  }
+  open(function () {
+    return [el("h2", {}, e.title), el("p", {}, DAYS[d.getUTCDay()] + ", " + MONTHS[d.getUTCMonth()] + " " + d.getUTCDate() + (e.weekly ? ". Repeats weekly, so changes apply to every week." : "")),
+      el("div", { className: "chips" }, S.people.map(function (p) {
+        return el("button", { className: "chip who", "aria-pressed": now.people.indexOf(p.id) >= 0, onclick: function () {
+          var at = now.people.indexOf(p.id);
+          if (at >= 0) now.people.splice(at, 1); else now.people.push(p.id);
+          redrawSheet();
+        } }, el("i", { style: { background: p.color } }), p.name);
+      })),
+      el("div", { className: "pair" }, field("input", "start", "Starts", { type: "time" }), field("input", "finish", "Ends", { type: "time" })),
+      field("input", "place", "Where", { maxLength: 120, autocomplete: "off" }), field("textarea", "notes", "Notes", { maxLength: 500 }),
+      el("button", { className: "big", style: { "--c": "#2b8a57" }, onclick: save }, "Save")];
+  });
+}
 function skySheet() {
-  var w = S.weather; if (!w) return null;
+  var w = S.weather; if (!w) return townSheet();
   var d = w.days.find(function (x) { return x.on === S.now.slice(0, 10); }) || w.days[0], a = w.aqi;
   function fact(name, value) { return el("div", {}, el("span", {}, name), value); }
   var dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
@@ -390,6 +437,7 @@ $("sky").onclick = function () { open(skySheet); };
 $("mode").onclick = function () { send("theme", { mode: isDark(S) ? "light" : "dark" }).catch(oops); };
 $("sheet").onclick = function (e) { if (e.target === $("sheet")) shut(); };
 document.addEventListener("keydown", function (e) { if (e.key === "Escape") shut(); });
+document.addEventListener("input", function () { touched = performance.now(); });
 document.addEventListener("pointerdown", function () {
   touched = performance.now();
   /* Browsers only allow sound after someone has touched the screen once. */

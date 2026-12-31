@@ -124,6 +124,18 @@ class Checks(unittest.TestCase):
         self.s.do_delete({"kind": "person", "id": a})
         self.assertEqual(next(e for e in self.state()["events"] if e["title"] == "Game")["people"], [b])
 
+    def test_details_from_the_wall(self):
+        ev = next(e for e in self.state()["events"] if e["title"] == "Dentist")
+        self.s.do_event_details({"id": ev["id"], "place": "Main St", "notes": "Bring card", "title": "Hacked", "day": "2099-01-01"})
+        self.s.do_event_details({"id": ev["id"], "finish": "16:00", "people": self.kids})
+        now = next(e for e in self.state()["events"] if e["id"] == ev["id"])
+        self.assertEqual((now["title"], now["day"], now["start"], now["finish"], now["place"], now["notes"], now["people"]),
+                         ("Dentist", ev["day"], ev["start"], "16:00", "Main St", "Bring card", self.kids))
+        with self.assertRaises(server.Bad):
+            self.s.do_event_details({"id": ev["id"], "finish": "01:00"})
+        with self.assertRaises(server.Bad):
+            self.s.do_event_details({"id": 99999, "place": "x"})
+
     def test_only_newly_added_people_get_alerts(self):
         adults = [p["id"] for p in self.state()["people"] if not p["kid"]]
         topics = [self.s.do_alerts({"person": p, "on": True})["topic"] for p in adults]

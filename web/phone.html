@@ -135,6 +135,12 @@ function draw() {
   if (editing) return;
   tabs.hidden = fab.hidden = !S.parent;
   if (!S.parent) return drawPin();
+  /* A link ending in #names=Ann,Bob opens the names form already filled in. */
+  if (location.hash.slice(0, 7) === "#names=") {
+    var given = decodeURIComponent(location.hash.slice(7)).split(",");
+    location.hash = ""; tab = "family";
+    return editNames(given);
+  }
   tabs.replaceChildren.apply(tabs, TABS.map(function (t) {
     var n = t[0] === "stars" ? S.requests.length : 0;
     var b = el("button", { onclick: function () { if (t[0] === "calendar" && tab === "calendar") cursor = S.now.slice(0, 10); tab = t[0]; editing = false; draw(); if (tab === "calendar") refresh().catch(oops); } }, t[1] + (n ? " (" + n + ")" : ""));
@@ -499,8 +505,17 @@ function editReward(r) {
   form(r.id ? "Edit reward" : "New reward", [{ key: "title", label: "Reward", value: r.title || "" }, { key: "stars", label: "Cost in stars", type: "number", value: r.quarters ? r.quarters / 4 : "5" }], saver("reward", r.id), remover("reward", r.id));
 }
 function drawFamily() {
-  show(el("h1", {}, "Family"), el("button", { className: "main", onclick: function () { editPerson(); } }, "Add a person"), el("div", { style: { height: "14px" } }),
-    S.people.map(function (p) { return el("button", { className: "item", style: { "--c": p.color }, onclick: function () { editPerson(p); } }, p.name, el("div", { className: "sub" }, (p.kid ? "Has chores and stars" : "Calendar only") + (p.topic ? " · phone alerts on" : ""))); }));
+  show(el("h1", {}, "Family"), el("button", { className: "main", onclick: function () { editPerson(); } }, "Add a person"), S.people.length > 0 && el("button", { style: { "margin-left": "10px" }, onclick: function () { editNames([]); } }, "Change names"), el("div", { style: { height: "14px" } }),
+    S.people.map(function (p) { return el("button", { className: "item", style: { "--c": p.color }, onclick: function () { editPerson(p); } }, p.name, el("div", { className: "sub" }, (p.kid ? "Kid, with chores and stars" : "Parent") + (p.topic ? " · phone alerts on" : ""))); }));
+}
+function editNames(given) {
+  var list = S.people.slice();
+  form("Change names", list.map(function (p, i) { return { key: "n" + p.id, label: p.name + (p.kid ? " (kid)" : " (parent)") + " becomes", value: (given[i] || p.name).trim() }; }), function (v) {
+    if (list.some(function (p) { return !v["n" + p.id].trim(); })) return toast("Everyone needs a name.");
+    list.reduce(function (before, p) {
+      return before.then(function () { return api("save", { kind: "person", id: p.id, name: v["n" + p.id], color: p.color, kid: !!p.kid }); });
+    }, Promise.resolve()).then(function () { editing = false; seen = ""; return refresh(); }).then(function () { toast("Names changed."); }).catch(oops);
+  });
 }
 function editPerson(p) {
   p = p || {};
@@ -518,6 +533,7 @@ function alertsFor(p) {
       el("button", { className: "main", onclick: function () { api("alert_test", { person: p.id }).then(function () { toast("Test sent."); }).catch(oops); } }, "Send a test")),
     el("button", { style: { "margin-top": "10px" }, onclick: back }, "Done"));
 }
+window.addEventListener("hashchange", function () { if (location.hash.slice(0, 7) === "#names=" && S && S.parent) { editing = false; draw(); } });
 (function loop() { refresh().catch(oops).then(function () { setTimeout(loop, 5000); }); })();
 </script>
 </body>

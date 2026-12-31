@@ -191,6 +191,7 @@ class Store:
         self.db.commit()
         self.version, self.release = app_version()
         self.weather = json.loads(self.get("weather") or "null")
+        self.weather_failed = False
         self.wake = threading.Event()
         self.fails = []
         if self.get("seeded") is None:
@@ -327,7 +328,8 @@ class Store:
                 "timers": [{"id": t["id"], "name": t["name"], "left": round(t["ends"] - time.time(), 1)}
                            for t in self.rows("SELECT * FROM timers WHERE ends>? ORDER BY ends", time.time() - 600)],
                 "shopping": self.rows("SELECT id,title,done FROM shopping ORDER BY done,id"),
-                "weather": self.weather, "theme": self.get("theme") or "auto", "randomCount": self.random_count(),
+                "weather": self.weather, "town": json.loads(self.get("place") or "{}").get("name"),
+                "weatherFailed": self.weather_failed, "theme": self.get("theme") or "auto", "randomCount": self.random_count(),
                 "version": self.version, "release": self.release,
                 "pinSet": self.get("pin") is not None, "parent": parent}
 
@@ -498,6 +500,17 @@ class Store:
                 self.alert(row["topic"], "Calendar change" if pid in old else "New on your calendar",
                            "\n".join(x for x in (values["title"], when, values["place"]) if x))
 
+    def do_event_details(self, body):
+        """The wall can fill in an event without the PIN, but not rename, move or remove it."""
+        ev = self.one("SELECT * FROM events WHERE id=?", whole(body, "id", 1, 2 ** 53))
+        if not ev:
+            raise Bad("That event was removed.")
+        full = {"kind": "event", "id": ev["id"], "title": ev["title"], "day": ev["day"], "start": ev["start"],
+                "finish": ev["finish"], "people": people_of(ev), "place": ev["place"], "notes": ev["notes"],
+                "weekly": bool(ev["weekly"])}
+        full.update({k: body[k] for k in ("start", "finish", "people", "place", "notes") if k in body})
+        return self.do_save(full)
+
     # -- parent actions
     def do_alerts(self, body):
         person = self.person(body.get("person"))
@@ -525,6 +538,7 @@ class Store:
             raise Bad("That place isn't valid.")
         self.put("place", json.dumps({"name": text(body, "name"), "lat": lat, "lon": lon}))
         self.weather = None
+        self.weather_failed = False
         self.put("weather", "null")
         self.wake.set()
         return {}
@@ -541,9 +555,11 @@ class Store:
                     with self.lock, self.db:
                         if self.get("place") == saved:
                             self.weather = fresh
+                            self.weather_failed = False
                             self.put("weather", json.dumps(fresh))
                 except (OSError, ValueError, KeyError, IndexError, TypeError, sqlite3.Error) as err:
                     print("Weather not updated:", err, flush=True)
+                    self.weather_failed = True
                     wait = 120
             self.wake.wait(wait)
 
@@ -686,7 +702,7 @@ class Store:
 
 
 OPEN = {"setup", "login", "toggle", "request", "quest", "timer_add", "timer_stop", "shop_add", "shop_check",
-        "shop_clear", "theme"}
+        "shop_clear", "theme", "event_details"}
 PARENT = {"decide", "adjust", "ledger", "save", "delete", "reset", "alerts", "alert_test", "options", "place",
           "place_set"}
 
@@ -757,7 +773,9 @@ class Handler(BaseHTTPRequestHandler):
                 raise Bad("Send JSON.")
             store = self.store
             with store.lock:
-                if action in PARENT and not store.is_parent(self.token()):
+                # The first town can be picked on the wall. Changing it later needs the PIN.
+                first_town = action in ("place", "place_set") and store.get("place") is None
+                if action in PARENT and not first_town and not store.is_parent(self.token()):
                     raise Bad("Enter the parent PIN first.", 401)
                 if action != "place":
                     with store.db:
