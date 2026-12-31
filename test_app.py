@@ -685,6 +685,46 @@ END:VCALENDAR
         s.do_photo({"person": 0, "data": None})
         self.assertIsNone(self.state()["familyFace"]["photo"])
 
+    def test_celebrations_are_per_kid_random_and_never_repeat_a_day(self):
+        s, (mia, leo) = self.s, self.kids[:2]
+        webp = lambda: server.base64.b64encode(b"RIFF\x00\x00\x00\x00WEBP" + os.urandom(8)).decode()
+        png = server.base64.b64encode(b"\x89PNG\r\n\x1a\n" + os.urandom(8)).decode()
+        mom = next(p["id"] for p in self.state()["people"] if not p["kid"])
+        with self.assertRaises(server.Bad):  # celebrations belong to a kid, not a parent
+            s.do_celebration_add({"person": mom, "ext": "webp", "data": webp()})
+        with self.assertRaises(server.Bad):  # it has to be a real picture
+            s.do_celebration_add({"person": mia, "ext": "webp", "data": server.base64.b64encode(b"nope").decode()})
+        ids = [s.do_celebration_add({"person": mia, "ext": "webp", "data": webp()})["id"] for _ in range(3)]
+        s.do_celebration_add({"person": leo, "ext": "png", "data": png})
+        self.assertEqual({c["id"] for c in self.state()["celebrations"] if c["person"] == mia}, set(ids))
+        last = None
+        for d in range(1, 15):  # a pick is from her own pool, stable within a day, never the day before's
+            day = "2026-02-%02d" % d
+            pick = s.celebration_for(mia, day)
+            self.assertIn(pick, ids)
+            self.assertEqual(pick, s.celebration_for(mia, day))
+            self.assertNotEqual(pick, last)
+            last = pick
+        s.do_celebration_remove({"id": ids[0]})
+        self.assertEqual({c["id"] for c in self.state()["celebrations"] if c["person"] == mia}, set(ids[1:]))
+
+    def test_finishing_every_chore_offers_a_celebration(self):
+        s, mia = self.s, self.kids[0]
+        s.do_save({"kind": "chore", "type": "routine", "title": "Feed the goats", "person": mia, "stars": 2, "days": "1111111"})
+        s.do_celebration_add({"person": mia, "ext": "webp", "data": server.base64.b64encode(b"RIFF\x00\x00\x00\x00WEBPabcd").decode()})
+        token = s.do_kid_login({"person": mia})["token"]
+        s.signed_in(token)
+        todays = s.kid_state()["chores"]
+        self.assertTrue(todays)  # the daily routine is due today whatever the weekday
+        self.assertFalse(s.kid_state()["allDone"])
+        self.assertIsNone(s.kid_state()["celebration"])
+        for c in todays:
+            if not c["done"]:
+                s.do_kid({"do": "toggle", "id": c["id"], "done": True})
+        done = s.kid_state()
+        self.assertTrue(done["allDone"])
+        self.assertIn(done["celebration"]["id"], [c["id"] for c in self.state()["celebrations"] if c["person"] == mia])
+
     def test_wall_remote_commands(self):
         s = self.s
         self.assertEqual((s.wall_seq, s.wall_cmd), (0, None))

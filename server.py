@@ -106,6 +106,8 @@ CREATE TABLE IF NOT EXISTS found(id INTEGER PRIMARY KEY, title TEXT NOT NULL, da
   place TEXT, source TEXT, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS products(code TEXT PRIMARY KEY, title TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS album(id INTEGER PRIMARY KEY, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS celebrations(id INTEGER PRIMARY KEY, person INTEGER NOT NULL REFERENCES people(id),
+  ext TEXT NOT NULL, at TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS timers(id INTEGER PRIMARY KEY, name TEXT NOT NULL, ends REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS shopping(id INTEGER PRIMARY KEY, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
 """
@@ -655,6 +657,8 @@ class Store:
         os.makedirs(self.album, exist_ok=True)
         self.scenes = os.path.join(folder, "scenes")
         os.makedirs(self.scenes, exist_ok=True)
+        self.celebrations = os.path.join(folder, "celebrations")
+        os.makedirs(self.celebrations, exist_ok=True)
         self.wake = threading.Event()
         self.fails = {}
         self.wall_seq = 0
@@ -883,6 +887,7 @@ class Store:
                                      "WHERE active=1 ORDER BY title COLLATE NOCASE", today),
                 "effects": self.get("effects") != "0", "backdrop": self.get("backdrop") != "0",
                 "scenes": self.scenes_here(), "sceneTotal": len(SCENES),
+                "celebrations": self.rows("SELECT id,person,ext FROM celebrations WHERE active=1 ORDER BY person,id") if parent else [],
                 "timers": [{"id": t["id"], "name": t["name"], "left": round(t["ends"] - time.time(), 1)}
                            for t in self.rows("SELECT * FROM timers WHERE ends>? ORDER BY ends", time.time() - 600)],
                 "shopping": self.rows("SELECT id,title,done FROM shopping ORDER BY done,id"),
@@ -964,6 +969,13 @@ class Store:
         out["quests"] = self.quests_today(today)
         out["rewards"] = self.rows("SELECT id,title,quarters FROM rewards WHERE active=1 ORDER BY quarters")
         out["requests"] = self.rows("SELECT id,title,quarters FROM requests WHERE status='pending' AND person=? ORDER BY id", kid["id"])
+        all_done = bool(out["chores"]) and all(c["done"] for c in out["chores"])
+        out["allDone"] = all_done
+        cid = None
+        if all_done:
+            with self.db:  # celebration_for remembers the day's pick; commit it (this is a read-only GET otherwise)
+                cid = self.celebration_for(kid["id"], today)
+        out["celebration"] = {"id": cid} if cid else None
         return out
 
     def do_kid_login(self, body):
@@ -1575,6 +1587,60 @@ class Store:
         except OSError:
             pass
         return {}
+
+    def do_celebration_add(self, body):
+        """A parent adds one celebration picture to a kid's own pool. The animated WebP (or a PNG) is
+        kept on the server's disk, never in the public code."""
+        kid = self.person(body.get("person"), kid=True)
+        ext = (body.get("ext") or "").lower()
+        if ext not in ("webp", "png"):
+            raise Bad("Use a WebP or PNG picture.")
+        try:
+            raw = base64.b64decode(body.get("data"), validate=True)
+        except (TypeError, ValueError):
+            raw = b""
+        good = (ext == "webp" and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP") or (ext == "png" and raw[:8] == b"\x89PNG\r\n\x1a\n")
+        if not good or not 0 < len(raw) <= 5_000_000:
+            raise Bad("That picture couldn't be read.")
+        if self.one("SELECT COUNT(*) n FROM celebrations WHERE person=? AND active=1", kid["id"])["n"] >= 60:
+            raise Bad("That's plenty of celebrations. Remove some first.")
+        cid = self.db.execute("INSERT INTO celebrations(person,ext,at) VALUES(?,?,?)",
+                              (kid["id"], ext, dt.datetime.now().isoformat(" ", "seconds"))).lastrowid
+        with open(os.path.join(self.celebrations, "%d.%s" % (cid, ext)), "wb") as f:
+            f.write(raw)
+        return {"id": cid}
+
+    def do_celebration_remove(self, body):
+        cid = whole(body, "id", 1, 2 ** 40)
+        row = self.one("SELECT ext FROM celebrations WHERE id=?", cid)
+        self.db.execute("DELETE FROM celebrations WHERE id=?", (cid,))
+        if row:
+            try:
+                os.remove(os.path.join(self.celebrations, "%d.%s" % (cid, row["ext"])))
+            except OSError:
+                pass
+        return {}
+
+    def all_done_today(self, person_id, today):
+        """True when this person has at least one chore due today and every one of them is done."""
+        marks = [bool(t["done"]) for t in (self.task(c, today) for c in self.rows("SELECT * FROM chores WHERE active=1 AND person=?", person_id)) if t["today"]]
+        return bool(marks) and all(marks)
+
+    def celebration_for(self, person_id, day):
+        """This kid's celebration for the day: random from their own pool, but never the same as the
+        previous day's pick. Chosen once a day and remembered, so the same day keeps the same one.
+        Writes the remembered pick but does not commit; the caller's transaction does."""
+        pool = [r["id"] for r in self.rows("SELECT id FROM celebrations WHERE active=1 AND person=? ORDER BY id", person_id)]
+        if not pool:
+            return None
+        key = "celebration:%d" % person_id
+        saved = json.loads(self.get(key) or "null") or {}
+        if saved.get("day") == day and saved.get("id") in pool:
+            return saved["id"]
+        choices = [i for i in pool if i != saved.get("id")] or pool
+        pick = random.choice(choices)
+        self.put(key, json.dumps({"id": pick, "day": day}))
+        return pick
 
     # -- other calendars
     def calendar_key(self):
@@ -2384,7 +2450,7 @@ OPEN = {"setup", "login", "toggle", "request", "quest", "timer_add", "timer_stop
         "meal_set", "meals_shop", "rate", "pantry_use", "reminder_done", "reminder_later", "goal", "barcode", "barcode_name",
         "home_press", "kid_login", "kid"}
 PARENT = {"decide", "adjust", "ledger", "save", "delete", "reset", "alerts", "alert_test", "options", "place",
-          "place_set", "set_pin", "logout", "photo", "skip_day", "check", "album_add", "album_delete", "mail_set", "found_done", "home_set",
+          "place_set", "set_pin", "logout", "photo", "skip_day", "check", "album_add", "album_delete", "celebration_add", "celebration_remove", "mail_set", "found_done", "home_set",
           "home_list", "home_items", "track", "home_here", "recipe_link", "bring_in", "recipes_in", "kid_pin", "wall_control"}
 
 
@@ -2440,6 +2506,16 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(200, f.read(), "image/jpeg")
             except OSError:
                 pass
+        found = re.fullmatch(r"/celebration/([0-9]{1,12})", url.path)
+        if found:
+            with self.store.lock:
+                row = self.store.one("SELECT ext FROM celebrations WHERE id=? AND active=1", int(found[1]))
+            if row:
+                try:
+                    with open(os.path.join(self.store.celebrations, "%s.%s" % (found[1], row["ext"])), "rb") as f:
+                        return self.reply(200, f.read(), "image/webp" if row["ext"] == "webp" else "image/png")
+                except OSError:
+                    pass
         if url.path == "/api/kid":
             with self.store.lock:
                 self.store.signed_in(self.token())
@@ -2478,7 +2554,7 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             size = -1
-        if not 0 <= size <= {"/api/photo": 90000, "/api/album_add": 4000000, "/api/bring_in": 1000000, "/api/recipes_in": 1000000}.get(self.path, 40000):
+        if not 0 <= size <= {"/api/photo": 90000, "/api/album_add": 4000000, "/api/celebration_add": 7000000, "/api/bring_in": 1000000, "/api/recipes_in": 1000000}.get(self.path, 40000):
             self.close_connection = True
             return self.reply(413, {"error": "Too large"})
         raw = self.rfile.read(size)

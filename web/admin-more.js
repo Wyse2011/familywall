@@ -445,7 +445,51 @@ function connections() {
     row("💡", "Smart home and livestock water", S.home ? S.home.items.length + " showing" : "Not set up", "house"), row("🎒", "School days and early dismissal", "Add them to the calendar", "school"), row("🖼️", "Photo slideshow", S.album.length + (S.album.length === 1 ? " photo" : " photos"), "photos"), row("🔳", "Chore codes to print", "Scan one to check off a chore", "codes"), row("📥", "Bring in your data", "Your calendar and chores, or your recipes, from a file", "bring"),
     el("label", { className: "check" }, el("input", { type: "checkbox", id: "tell", checked: S.tellDone, onchange: function (e) { act("options", { tellDone: e.target.checked ? 1 : 0 }, "Saved."); } }), "Tell parents' phones each time a kid finishes a chore")];
 }
-var MORE = { remote: drawRemote, checks: drawChecks, meals: drawMeals, pantry: drawPantry, notes: drawNotes, lists: drawLists, remind: drawReminders, photos: drawPhotos, house: drawHouse, sync: drawSync, mail: drawMail, arrive: drawArrive, codes: drawCodes, badges: drawBadges, school: drawSchool, bring: drawBring };
+var MORE = { remote: drawRemote, celebrate: drawCelebrations, checks: drawChecks, meals: drawMeals, pantry: drawPantry, notes: drawNotes, lists: drawLists, remind: drawReminders, photos: drawPhotos, house: drawHouse, sync: drawSync, mail: drawMail, arrive: drawArrive, codes: drawCodes, badges: drawBadges, school: drawSchool, bring: drawBring };
+
+/* Each kid's own pool of "all done" celebrations. When a kid finishes every chore for the day, one
+   of theirs pops up on their tablet: random each day, never the same as the day before. The pictures
+   live on your own server, never in the code. */
+var celebWho = 0;
+function drawCelebrations() {
+  var ks = kids();
+  if (!ks.length) return show(el("h1", {}, "Celebrations"), el("p", {}, "Add a child first, then you can give them celebration animations."));
+  if (!ks.some(function (k) { return k.id === celebWho; })) celebWho = ks[0].id;
+  var kid = ks.filter(function (k) { return k.id === celebWho; })[0], sure = 0;
+  var mine = (S.celebrations || []).filter(function (c) { return c.person === celebWho; });
+  var file = el("input", { type: "file", id: "celebs", accept: "image/webp,image/png", multiple: true, hidden: true, onchange: function () { addCelebrations(celebWho, [].slice.call(file.files)); } });
+  show(el("h1", {}, "Celebrations"),
+    note("When a child finishes all their chores for the day, one of their celebrations pops up on their tablet for a few seconds. It's picked at random each day and never repeats the day before. The pictures stay on your own server."),
+    ks.length > 1 && el("div", { className: "people", style: { "margin-bottom": "12px" } }, ks.map(function (k) {
+      return el("button", { className: "pill", "aria-pressed": k.id === celebWho, style: { "--c": k.color }, onclick: function () { celebWho = k.id; draw(); } }, k.name);
+    })),
+    file, el("button", { className: "main", onclick: function () { file.click(); } }, "Add " + kid.name + "'s celebrations"),
+    note("Pick one or many at once. Animated WebP or PNG."),
+    gap(8),
+    mine.length ? [note(mine.length + (mine.length === 1 ? " celebration" : " celebrations") + " for " + kid.name + ". Tap one twice to remove it."),
+      el("div", { className: "album celebs" }, mine.map(function (c) {
+        return el("button", { "aria-label": "Celebration, tap twice to remove", style: { "background-image": "url(/celebration/" + c.id + ")" }, onclick: function (e) {
+          if (sure === c.id) return act("celebration_remove", { id: c.id }, "Removed.");
+          sure = c.id; [].forEach.call(document.querySelectorAll(".celebs .sure"), function (b) { b.classList.remove("sure"); }); e.currentTarget.classList.add("sure");
+        } });
+      }))] : el("p", {}, "No celebrations for " + kid.name + " yet."));
+}
+function addCelebrations(person, files) {
+  var good = 0, all = files.length;
+  function next() {
+    if (!files.length) { seen = ""; return load().then(draw).then(function () { toast(good === all ? good + (good === 1 ? " celebration" : " celebrations") + " added." : good + " of " + all + " added. The rest couldn't be read."); }).catch(oops); }
+    toast("Adding " + (all - files.length + 1) + " of " + all + "…");
+    var f = files.shift(), name = (f.name || "").toLowerCase();
+    var ext = /\.png$/.test(name) || f.type === "image/png" ? "png" : "webp", r = new FileReader();
+    r.onerror = function () { next(); };
+    r.onload = function () {
+      var data = String(r.result || ""), comma = data.indexOf(",");
+      api("celebration_add", { person: person, ext: ext, data: comma >= 0 ? data.slice(comma + 1) : data }).then(function () { good++; next(); }, function (e) { oops(e); files = []; load().then(draw); });
+    };
+    r.readAsDataURL(f);
+  }
+  next();
+}
 /* A parent's phone as a remote for the wall screen. */
 function drawRemote() {
   function cmd(body, msg) { return function () { api("wall_control", body).then(function () { if (msg) toast(msg); }).catch(oops); }; }
@@ -464,4 +508,4 @@ function drawRemote() {
     note("To show a recipe big on the wall, open it under Recipes and tap \u201cShow on wall.\u201d"));
 }
 /* What the + button does on these screens. Elsewhere it opens quick add. */
-var PLUS = { pantry: editPantry, remind: editReminder, sync: editFeed, lists: function () { if (openList) document.getElementById("thing").focus(); else editList(); }, notes: function () { document.getElementById("words").focus(); }, photos: function () { document.getElementById("pics").click(); } };
+var PLUS = { pantry: editPantry, remind: editReminder, sync: editFeed, lists: function () { if (openList) document.getElementById("thing").focus(); else editList(); }, notes: function () { document.getElementById("words").focus(); }, photos: function () { document.getElementById("pics").click(); }, celebrate: function () { document.getElementById("celebs").click(); } };

@@ -59,6 +59,12 @@ h1{font-size:36px;font-weight:800;line-height:1.1}h2{font-size:26px;font-weight:
 #lost{position:fixed;left:0;right:0;top:0;background:var(--red);color:var(--card);font-weight:700;font-size:18px;text-align:center;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;z-index:7}
 #toast{z-index:8;position:fixed;left:50%;bottom:40px;-webkit-transform:translateX(-50%);transform:translateX(-50%);background:var(--ink);color:var(--on);padding:16px 26px;border-radius:20px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}#toast.show{opacity:1}
 .bit{position:fixed;width:18px;height:18px;z-index:9;pointer-events:none;border-radius:4px}.emobit{width:auto;height:auto;font-style:normal;font-size:44px}
+.celebrate{position:fixed;inset:0;z-index:10;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;background:radial-gradient(circle at 50% 42%,rgba(255,255,255,.96),rgba(245,238,250,.97));-webkit-animation:cpop .25s ease-out;animation:cpop .25s ease-out}
+.celebrate-img{max-width:min(78vw,520px);max-height:62vh;width:auto;height:auto;object-fit:contain;filter:drop-shadow(0 12px 26px rgba(0,0,0,.18))}
+.celebrate-say{font-size:clamp(34px,8vw,64px);font-weight:800;color:var(--ink);text-align:center;line-height:1.05}
+.celebrate-who{font-size:clamp(20px,4.5vw,30px);font-weight:700;color:var(--soft)}
+@-webkit-keyframes cpop{from{opacity:0;-webkit-transform:scale(.92)}to{opacity:1;-webkit-transform:scale(1)}}
+@keyframes cpop{from{opacity:0;transform:scale(.92)}to{opacity:1;transform:scale(1)}}
 @media(max-width:560px){body{padding-left:14px;padding-right:14px;font-size:18px}h1{font-size:26px}.face{width:56px;height:56px;font-size:26px}#top .me>div{margin-left:12px}#bank{font-size:28px;padding:8px 14px;min-height:64px}#bank .star{width:30px;height:30px}#bank small{display:none}.pics{grid-template-columns:repeat(2,minmax(0,1fr))}.task{padding:10px 12px}.task .t{font-size:20px;margin:0 8px}.task .emo{min-width:40px;margin-left:8px;font-size:28px}.who .face{width:120px;height:120px;font-size:54px}.who .faces button{margin:12px}}
 </style>
 </head>
@@ -86,8 +92,30 @@ function load() {
     S = d; applyTheme(S);
     var key = JSON.stringify([S.kid, S.kids, S.chores, S.quests, S.rewards, S.requests, S.family, S.now.slice(0, 10)]);
     if (key === seen) return;
-    seen = key; draw();
+    seen = key; draw(); celebrateIfDue();
   });
+}
+var PHRASES = ["All done!", "Great job!", "You did it!", "Way to go!", "Chores crushed!", "Amazing work!", "Superstar!", "You're the best!"];
+/* Shows the day's celebration once per kid per day (so it doesn't replay on every refresh or reload). */
+function celebrateIfDue() {
+  if (!S.kid || !S.allDone || !S.celebration) return;
+  var day = S.now.slice(0, 10), st;
+  try { st = JSON.parse(localStorage.getItem("celebrated") || "null"); } catch (e) { st = null; }
+  if (!st || st.day !== day) st = { day: day, seen: {} };
+  var mk = S.kid.id + ":" + S.celebration.id;
+  if (st.seen[mk]) return;
+  st.seen[mk] = 1;
+  try { localStorage.setItem("celebrated", JSON.stringify(st)); } catch (e) { /* storage is optional */ }
+  showCelebration(S.celebration.id);
+}
+function showCelebration(id) {
+  var over = el("div", { className: "celebrate", onclick: function () { over.remove(); } },
+    el("img", { className: "celebrate-img", src: "/celebration/" + id + "?t=" + Date.now(), alt: "" }),
+    el("div", { className: "celebrate-say" }, PHRASES[Math.floor(Math.random() * PHRASES.length)]),
+    S.kid && el("div", { className: "celebrate-who" }, S.kid.name));
+  document.body.append(over);
+  confetti(S.kid && S.kid.cheer);
+  setTimeout(function () { over.remove(); }, 4500);
 }
 function draw() {
   if (!S.kid) return drawWho();
