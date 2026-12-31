@@ -258,7 +258,7 @@ class Checks(unittest.TestCase):
         self.assertEqual(page["totals"]["earned"] + page["totals"]["given"], self.s.balance(self.kids[0]))
 
     def test_countdowns_labels_and_search(self):
-        s, (a, b) = self.s, self.kids
+        s, a = self.s, self.kids[0]
         label = self.state()["labels"][0]["id"]
         soon, old = (DAY + dt.timedelta(40)).isoformat(), (DAY - dt.timedelta(10)).isoformat()
         base = {"kind": "event", "people": [a], "labels": [label, 999], "countdown": True}
@@ -684,6 +684,24 @@ END:VCALENDAR
         self.assertEqual((face["id"], face["color"], len(face["photo"])), (0, "#abcdef", 8))
         s.do_photo({"person": 0, "data": None})
         self.assertIsNone(self.state()["familyFace"]["photo"])
+
+    def test_wall_remote_commands(self):
+        s = self.s
+        self.assertEqual((s.wall_seq, s.wall_cmd), (0, None))
+        s.do_save({"kind": "recipe", "title": "Remote Soup"})
+        rid = next(r["id"] for r in self.state()["recipes"] if r["title"] == "Remote Soup")
+        self.assertEqual(s.do_wall_control({"cmd": "recipe", "id": rid}), {"seq": 1})
+        self.assertEqual(s.wall_cmd, {"cmd": "recipe", "id": rid})
+        self.assertEqual(s.do_wall_control({"cmd": "open", "name": "meals"})["seq"], 2)
+        s.do_wall_control({"cmd": "view", "name": "month"})
+        s.do_wall_control({"cmd": "move", "n": -1})
+        s.do_wall_control({"cmd": "scroll", "dir": "down"})
+        self.assertEqual(s.do_wall_control({"cmd": "close"}), {"seq": 6})
+        for bad in ({"cmd": "recipe", "id": 999999}, {"cmd": "open", "name": "nope"}, {"cmd": "view", "name": "day"},
+                    {"cmd": "move", "n": 5}, {"cmd": "scroll", "dir": "sideways"}, {"cmd": "mystery"}):
+            with self.assertRaises(server.Bad):
+                s.do_wall_control(bad)
+        self.assertEqual(s.wall_seq, 6)  # the bad ones changed nothing
 
     def test_early_dismissal_banner(self):
         label = next(n["id"] for n in self.state()["labels"] if n["banner"])

@@ -869,6 +869,36 @@ setInterval(function () {
 setInterval(function () { drawClock(); if (timerEnds.length) drawStrip(); }, 1000);
 setInterval(beep, 1600);
 (function loop() { load().catch(oops).then(function () { setTimeout(loop, 4000); }); })();
+
+/* The wall takes orders from a parent's phone: open a recipe or screen, move the calendar, scroll, or close. */
+var cmdSeq = null;
+function doCommand(c) {
+  if (c.cmd === "recipe") { shut(); openRecipe(c.id); }
+  else if (c.cmd === "open") {
+    shut();
+    if (c.name === "recipes") open(recipesSheet);
+    else if (c.name === "meals") { week(); open(mealsSheet); }
+    else if (c.name === "shopping") open(shopSheet);
+    else if (c.name === "notes") { openList = 0; open(notesSheet); }
+    else if (c.name === "house") open(houseSheet);
+    else if (c.name === "timer") { timerName = "Timer"; open(timerSheet); }
+    else if (c.name === "weather") openSky(S.now.slice(0, 10));
+  }
+  else if (c.cmd === "view") { view = c.name; anchor = null; shut(); load().catch(oops); }
+  else if (c.cmd === "move") { shut(); if (c.n === 0) { anchor = null; load().catch(oops); } else move(c.n); }
+  else if (c.cmd === "scroll") {
+    var panel = $("sheet").firstChild, box = panel && (panel.querySelector(SCROLLS) || panel);
+    if (box) box.scrollTop += (c.dir === "up" ? -0.7 : 0.7) * box.clientHeight;
+  }
+  else if (c.cmd === "close") shut();
+}
+function pollCmd() {
+  return api("wall_cmd?since=" + (cmdSeq == null ? 0 : cmdSeq)).then(function (d) {
+    if (cmdSeq == null) { cmdSeq = d.seq; return; }  /* first time: sync, don't replay an old order */
+    if (d.seq > cmdSeq) { cmdSeq = d.seq; if (d.cmd) doCommand(d.cmd); }
+  });
+}
+setInterval(function () { if (!document.hidden) pollCmd().catch(function () {}); }, 1200);
 </script>
 </body>
 </html>

@@ -206,7 +206,7 @@ function show() {
   if (here !== place) { place = here; window.scrollTo(0, 0); }
 }
 /* The computer's side menu. */
-var MENU = [["home", "Home"], ["calendar", "Calendar"], ["chores", "Chores"], ["quests", "Up for grabs"], ["stars", "Stars"], ["rewards", "Rewards"], 0, ["shop", "Shopping"], ["meals", "Meals"], ["recipes", "Recipes"], ["pantry", "Pantry"], 0, ["notes", "Notes"], ["lists", "Lists"], ["remind", "Reminders"], ["photos", "Photos"], ["house", "Smart home"], 0, ["family", "Family"], ["settings", "Settings"]];
+var MENU = [["home", "Home"], ["calendar", "Calendar"], ["chores", "Chores"], ["quests", "Up for grabs"], ["stars", "Stars"], ["rewards", "Rewards"], 0, ["shop", "Shopping"], ["meals", "Meals"], ["recipes", "Recipes"], ["pantry", "Pantry"], 0, ["notes", "Notes"], ["lists", "Lists"], ["remind", "Reminders"], ["photos", "Photos"], ["house", "Smart home"], ["remote", "Wall remote"], 0, ["family", "Family"], ["settings", "Settings"]];
 function drawSide() {
   var side = document.getElementById("side");
   side.hidden = !S.parent || !person(S.me).hasPin;
@@ -309,6 +309,7 @@ window.addEventListener("popstate", function () {
   closeQuick(); setHome();
 });
 var ICONS = {
+  remote: "M3 5h18v11H3zM8 20h8M12 16v4",
   meals: "M7 3v7a2 2 0 0 1-4 0V3M5 12v9M5 3v6M17 21v-7M17 14c-2.5 0-3.5-2-3.5-5.5S15 3 17 3z", pantry: "M6 3h12v18H6zM6 10h12M9 6v1.5M9 13v3", notes: "M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5",
   lists: "M6 3h12v18H6zM9 8h6M9 12h6M9 16h3", remind: "M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15zM10 21h4M12 3v2", house: "M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V15h7v-1.1A6 6 0 0 0 12 3z", photos: "M3 5h18v14H3zM3 16l5-5 4 4 3-3 6 5M16 9h.01",
   routine: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.7 1.7M17.3 17.3L19 19M5 19l1.7-1.7M17.3 6.7L19 5",
@@ -326,7 +327,7 @@ function icon(name, color) {
 }
 var TONES = { routine: ["#ffe9b0", "#7d5600"], home: ["#dde3ec", "#43506a"], calendar: ["#ffd9d2", "#a63a26"], chores: ["#cfeedd", "#1d6b43"], rewards: ["#ffe9b0", "#7d5600"], shop: ["#d3e5fb", "#1f5596"],
   stars: ["#fff0b8", "#7d5600"], quests: ["#e4daf8", "#5b3fa6"], recipes: ["#d2eef0", "#17646b"], past: ["#d2eef0", "#17646b"], family: ["#fbd8e6", "#9a2f60"], settings: ["#dde3ec", "#43506a"],
-  meals: ["#ffdfc4", "#9a4a12"], pantry: ["#d3e5fb", "#1f5596"], notes: ["#fbd8e6", "#9a2f60"], lists: ["#cfeedd", "#1d6b43"], remind: ["#ffd9d2", "#a63a26"], house: ["#fff0b8", "#7d5600"], photos: ["#e4daf8", "#5b3fa6"] };
+  meals: ["#ffdfc4", "#9a4a12"], pantry: ["#d3e5fb", "#1f5596"], notes: ["#fbd8e6", "#9a2f60"], lists: ["#cfeedd", "#1d6b43"], remind: ["#ffd9d2", "#a63a26"], house: ["#fff0b8", "#7d5600"], photos: ["#e4daf8", "#5b3fa6"], remote: ["#dde3ec", "#43506a"] };
 function badge(name) { return el("span", { className: "ic", style: { background: TONES[name][0] } }, icon(name, TONES[name][1])); }
 function soon(e) {
   return el("button", { className: "ev soon", style: paint(e), onclick: function () { leave(); tab = "calendar"; view = "day"; cursor = e.on; draw(); editEvent(e); } },
@@ -347,7 +348,7 @@ function drawHome() {
       tile("calendar", "Calendar"), tile("chores", "Chores", S.checks.length, function () { folk = 0; openTab(S.checks.length ? "checks" : "chores"); }), tile("stars", "Stars", S.requests.length), tile("rewards", "Rewards"),
       tile("shop", "Shopping", need), tile("meals", "Meals"), tile("recipes", "Recipes"), tile("pantry", "Pantry", S.pantry.filter(function (p) { return p.soon && p.qty > 0; }).length),
       tile("notes", "Notes"), tile("lists", "Lists"), tile("quests", "Up for grabs", 0, function () { folk = -1; openTab("chores"); }), tile("remind", "Reminders", S.reminders.filter(function (r) { return r.due; }).length),
-      tile("house", "Smart home"), tile("photos", "Photos"), tile("family", "Family"), tile("settings", "Settings")),
+      tile("house", "Smart home"), tile("photos", "Photos"), tile("remote", "Wall remote"), tile("family", "Family"), tile("settings", "Settings")),
     homeCards(),
     S.chores.filter(function (c) { return c.ringing; }).map(function (c) {
       return el("div", { className: "late-card" }, el("span", { className: "emo" }, iconOf(c) || "⏰"), el("span", { className: "grow" }, el("b", {}, c.title), (person(c.person) || {}).name + ", by " + byTime(c.alert)), el("button", { onclick: function () { act("snooze", { ids: [c.id], minutes: 30 }, "It will come back in 30 minutes."); } }, "30 min"), el("button", { onclick: function () { act("toggle", { id: c.id, done: true }, "Done."); } }, "Done"));
@@ -1002,7 +1003,7 @@ function showRecipe(r) {
     }), add),
     lines(r.steps).length > 0 && el("div", { className: "card" }, el("b", {}, "Steps"), numbered(r.steps).map(function (x) { return x.head ? el("b", { style: { display: "block", "margin-top": "16px" } }, x.text.slice(0, -1)) : el("div", { className: "row", style: { "align-items": "flex-start", "margin-top": "12px" } }, el("b", { className: "num" }, String(x.n)), el("span", { className: "grow" }, x.text)); }))),
     r.link && /^https?:/.test(r.link) && el("a", { className: "linkbtn", href: r.link, target: "_blank", rel: "noopener noreferrer" }, "Open the original recipe"), rateBox(r),
-    el("div", { className: "acts" }, el("button", { style: { background: "var(--card)" }, onclick: function () { editRecipe(r); } }, "Edit"), !(desk() && tab === "recipes") && el("button", { className: "main", onclick: back }, "Done")));
+    el("div", { className: "acts" }, r.id && el("button", { style: { background: "var(--card)" }, onclick: function () { api("wall_control", { cmd: "recipe", id: r.id }).then(function () { toast("Showing it on the wall."); }).catch(oops); } }, "📺 Show on wall"), el("button", { style: { background: "var(--card)" }, onclick: function () { editRecipe(r); } }, "Edit"), !(desk() && tab === "recipes") && el("button", { className: "main", onclick: back }, "Done")));
   label();
 }
 function editRecipe(r) {

@@ -445,6 +445,23 @@ function connections() {
     row("💡", "Smart home and livestock water", S.home ? S.home.items.length + " showing" : "Not set up", "house"), row("🎒", "School days and early dismissal", "Add them to the calendar", "school"), row("🖼️", "Photo slideshow", S.album.length + (S.album.length === 1 ? " photo" : " photos"), "photos"), row("🔳", "Chore codes to print", "Scan one to check off a chore", "codes"), row("📥", "Bring in your data", "Your calendar and chores, or your recipes, from a file", "bring"),
     el("label", { className: "check" }, el("input", { type: "checkbox", id: "tell", checked: S.tellDone, onchange: function (e) { act("options", { tellDone: e.target.checked ? 1 : 0 }, "Saved."); } }), "Tell parents' phones each time a kid finishes a chore")];
 }
-var MORE = { checks: drawChecks, meals: drawMeals, pantry: drawPantry, notes: drawNotes, lists: drawLists, remind: drawReminders, photos: drawPhotos, house: drawHouse, sync: drawSync, mail: drawMail, arrive: drawArrive, codes: drawCodes, badges: drawBadges, school: drawSchool, bring: drawBring };
+var MORE = { remote: drawRemote, checks: drawChecks, meals: drawMeals, pantry: drawPantry, notes: drawNotes, lists: drawLists, remind: drawReminders, photos: drawPhotos, house: drawHouse, sync: drawSync, mail: drawMail, arrive: drawArrive, codes: drawCodes, badges: drawBadges, school: drawSchool, bring: drawBring };
+/* A parent's phone as a remote for the wall screen. */
+function drawRemote() {
+  function cmd(body, msg) { return function () { api("wall_control", body).then(function () { if (msg) toast(msg); }).catch(oops); }; }
+  function btn(label, body, msg) { return el("button", { className: "wide", style: { margin: "0 0 10px" }, onclick: cmd(body, msg) }, label); }
+  show(el("h1", {}, "Wall remote"),
+    el("p", { className: "sub", style: { "margin-bottom": "14px" } }, "Drive the wall screen from here."),
+    el("div", { className: "two" }, btn("\ud83c\udf72 Recipes", { cmd: "open", name: "recipes" }), btn("\ud83c\udf7d\ufe0f Meals", { cmd: "open", name: "meals" }),
+      btn("\ud83d\uded2 Shopping", { cmd: "open", name: "shopping" }), btn("\ud83d\udcdd Notes", { cmd: "open", name: "notes" }),
+      btn("\ud83c\udf24\ufe0f Weather", { cmd: "open", name: "weather" }), btn("\u2715 Close what's open", { cmd: "close" })),
+    el("h2", {}, "Calendar"),
+    el("div", { className: "two" }, btn("\u25c0 Previous", { cmd: "move", n: -1 }), btn("Next \u25b6", { cmd: "move", n: 1 })),
+    el("div", { className: "two" }, btn("Week view", { cmd: "view", name: "week" }), btn("Month view", { cmd: "view", name: "month" })),
+    btn("Jump to today", { cmd: "move", n: 0 }),
+    el("h2", {}, "Scroll what's open"),
+    el("div", { className: "two" }, btn("\u2b06 Up", { cmd: "scroll", dir: "up" }), btn("\u2b07 Down", { cmd: "scroll", dir: "down" })),
+    note("To show a recipe big on the wall, open it under Recipes and tap \u201cShow on wall.\u201d"));
+}
 /* What the + button does on these screens. Elsewhere it opens quick add. */
 var PLUS = { pantry: editPantry, remind: editReminder, sync: editFeed, lists: function () { if (openList) document.getElementById("thing").focus(); else editList(); }, notes: function () { document.getElementById("words").focus(); }, photos: function () { document.getElementById("pics").click(); } };

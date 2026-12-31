@@ -656,6 +656,8 @@ class Store:
         os.makedirs(self.scenes, exist_ok=True)
         self.wake = threading.Event()
         self.fails = {}
+        self.wall_seq = 0
+        self.wall_cmd = None  # the latest thing a phone told the wall to do
         self.quiet = False  # no phone alerts while bringing in a whole calendar
         self.me = None  # the signed-in parent for the request being handled
         self.token = ""
@@ -1005,6 +1007,38 @@ class Store:
         self.fails.pop(kid["id"], None)
         self.db.execute("DELETE FROM sessions WHERE person=?", (kid["id"],))
         return {}
+
+    def do_wall_control(self, body):
+        """A parent's phone drives the wall: open a recipe or screen, move the calendar, scroll, or close.
+        Held in memory, not the database. The wall reads it on its own quick poll."""
+        kind = body.get("cmd")
+        cmd = {"cmd": kind}
+        if kind == "recipe":
+            rid = whole(body, "id", 1, 2 ** 53)
+            if not self.one("SELECT 1 x FROM recipes WHERE id=? AND active=1", rid):
+                raise Bad("That recipe is gone.")
+            cmd["id"] = rid
+        elif kind == "open":
+            if body.get("name") not in ("recipes", "meals", "shopping", "notes", "house", "timer", "weather"):
+                raise Bad("Unknown screen.")
+            cmd["name"] = body["name"]
+        elif kind == "view":
+            if body.get("name") not in ("week", "month"):
+                raise Bad("Unknown view.")
+            cmd["name"] = body["name"]
+        elif kind == "move":
+            if body.get("n") not in (-1, 0, 1):
+                raise Bad("Unknown move.")
+            cmd["n"] = body["n"]
+        elif kind == "scroll":
+            if body.get("dir") not in ("up", "down"):
+                raise Bad("Unknown scroll.")
+            cmd["dir"] = body["dir"]
+        elif kind != "close":
+            raise Bad("Unknown command.")
+        self.wall_seq += 1
+        self.wall_cmd = cmd
+        return {"seq": self.wall_seq}
 
     # -- actions anyone in the house can take
     def do_setup(self, body):
@@ -2350,7 +2384,7 @@ OPEN = {"setup", "login", "toggle", "request", "quest", "timer_add", "timer_stop
         "home_press", "kid_login", "kid"}
 PARENT = {"decide", "adjust", "ledger", "save", "delete", "reset", "alerts", "alert_test", "options", "place",
           "place_set", "set_pin", "logout", "photo", "skip_day", "check", "album_add", "album_delete", "mail_set", "found_done", "home_set",
-          "home_list", "home_items", "track", "home_here", "recipe_link", "bring_in", "recipes_in", "kid_pin"}
+          "home_list", "home_items", "track", "home_here", "recipe_link", "bring_in", "recipes_in", "kid_pin", "wall_control"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -2410,6 +2444,17 @@ class Handler(BaseHTTPRequestHandler):
                 self.store.signed_in(self.token())
                 body = self.store.kid_state()
             return self.reply(200, body)
+        if url.path == "/api/wall_cmd":
+            try:
+                since = int(parse_qs(url.query).get("since", ["0"])[0])
+            except ValueError:
+                since = 0
+            with self.store.lock:
+                seq, cmd = self.store.wall_seq, self.store.wall_cmd
+            out = {"seq": seq}
+            if seq > since and cmd:
+                out["cmd"] = cmd
+            return self.reply(200, out)
         if url.path != "/api/state":
             return self.reply(404, {"error": "Not found"})
         try:
