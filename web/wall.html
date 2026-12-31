@@ -351,7 +351,7 @@ function draw() {
   var cards = S.people.filter(function (p) { return p.kid || S.chores.some(function (c) { return c.person === p.id && c.today; }); });
   $("kids").className = (cards.length > 2 ? "many" : "") + (cards.some(function (p) { return p.kid; }) && cards.some(function (p) { return !p.kid; }) ? " mixed" : "");
   $("quests").replaceChildren.apply($("quests"), S.quests.length && kids().length ? [el("h2", {}, "Up for grabs"), el("div", { className: "qs" }, S.quests.map(drawQuest))] : []);
-  $("kids").replaceChildren.apply($("kids"), cards.length ? cards.map(drawKid) : [el("div", { className: "kid" }, el("div", { className: "none" }, "Open this address on your phone with /phone on the end to add your kids."))]);
+  $("kids").replaceChildren.apply($("kids"), cards.length ? cards.map(drawKid) : [el("div", { className: "kid" }, el("div", { className: "none" }, "Open this address with /admin on the end, on a phone or computer, to add your kids."))]);
 }
 function dock(id, path, name, count) {
   var ns = "http://www.w3.org/2000/svg", s = document.createElementNS(ns, "svg"), p = document.createElementNS(ns, "path");
@@ -434,7 +434,7 @@ function rewardSheet(pid) {
       var ok = free >= r.quarters, aim = p.goal === r.id;
       return [el("button", { className: "reward", onclick: function () {
         if (!ok) return toast(stars(r.quarters - free) + " more to go!");
-        send("request", { person: pid, reward: r.id }).then(function () { shut(); toast("Asked! A parent can approve it on their phone."); }).catch(oops);
+        send("request", { person: pid, reward: r.id }).then(function () { shut(); toast("Asked! A parent can approve it."); }).catch(oops);
       } }, el("span", {}, (guessIcon(r.title) + " " + r.title).trim()), el("span", { className: "cost" }, stars(r.quarters), starIcon(4)),
         el("div", { className: "bar" }, el("i", { style: { width: Math.max(0, Math.min(100, 100 * free / r.quarters)) + "%" } })),
         el("em", {}, ok ? "Ready to ask for" : stars(r.quarters - free) + " more to go")),
@@ -567,7 +567,7 @@ function inGroup() { return S.recipes.filter(function (r) { return !group || r.c
 function recipesSheet() {
   return [el("h2", {}, "Recipes"), groupChips(), S.recipes.length ? el("div", { className: "rgrid" }, inGroup().map(function (r) {
     return el("button", { className: "rcard", onclick: function () { api("recipe", { id: r.id }).then(function (d) { cook(d.recipe); }).catch(oops); } }, el("span", { className: "emo" }, r.icon || "🍲"), r.title, el("small", {}, about(r)));
-  })) : el("p", {}, "No recipes yet. Add them on your phone under Recipes.")];
+  })) : el("p", {}, "No recipes yet. Add them on the admin page under Recipes.")];
 }
 recipesSheet.full = true;
 /* Stays open for up to two hours without a touch, so it doesn't close while someone is cooking. */
@@ -636,16 +636,6 @@ function redrawSheet() {
   inner = $("sheet").querySelector(SCROLLS); if (inner && deep) inner.scrollTop = deep;
 }
 function shut() { sheet = null; $("sheet").className = ""; $("sheet").replaceChildren(); }
-function confetti(cheer) {
-  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !document.body.animate) return;
-  var colors = ["#f2b01e", "#0f8f8c", "#d9573f", "#7a5bc7", "#3d83d1"], w = innerWidth, h = innerHeight, faces = cheer ? glyphs(cheer) : [];
-  for (var i = 0; i < 36; i++) (function (b) {
-    if (faces.length && i % 2) { b.className = "bit emobit"; b.textContent = faces[(i >> 1) % faces.length]; } else b.style.background = colors[i % 5]; b.style.left = w / 2 + "px"; b.style.top = h * .62 + "px";
-    document.body.append(b);
-    var x = (Math.random() - .5) * w * .9, y = -Math.random() * h * .45 - h * .08;
-    b.animate([{ transform: "translate(0,0)", opacity: 1 }, { transform: "translate(" + x * .8 + "px," + y + "px) rotate(300deg)", opacity: 1, offset: .45 }, { transform: "translate(" + x + "px," + h * .4 + "px) rotate(800deg)", opacity: 0 }], { duration: 1300 + Math.random() * 600, easing: "ease-out" }).onfinish = function () { b.remove(); };
-  })(el("i", { className: "bit" }));
-}
 function move(n) {
   var a = anchor || today();
   anchor = view === "week" ? addDays(a, 7 * n) : new Date(Date.UTC(a.getUTCFullYear(), a.getUTCMonth() + n, 1));

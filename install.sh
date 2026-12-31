@@ -118,5 +118,6 @@ ip=$(hostname -I | awk '{print $1}')
 echo
 echo "Family Wall is running. Time zone: $(current_zone)"
 echo "  Wall screen:  http://$ip:8080"
-echo "  Your phone:   http://$ip:8080/phone"
+echo "  Admin page:   http://$ip:8080/admin  (phone or computer)"
+echo "  Kids tablets: http://$ip:8080/kids"
 echo "  Updates:      $updates"

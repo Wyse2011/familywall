@@ -611,6 +611,59 @@ END:VCALENDAR
         s.do_meals_shop({"from": DAY.isoformat()})
         self.assertFalse({"Base:", "Topping:"} & {i["title"] for i in self.state()["shopping"]})
 
+    def test_kids_page_only_reaches_that_kids_things(self):
+        s, (mia, leo) = self.s, self.kids[:2]
+        mom = next(p["id"] for p in self.state()["people"] if p["name"] == "Mom")
+        s.token = ""
+        self.assertEqual((s.kid_state()["kid"], "chores" in s.kid_state()), (None, False))
+        with self.assertRaises(server.Bad):
+            s.do_kid_login({"person": mom})
+        with self.assertRaises(server.Bad):
+            s.do_kid({"do": "toggle", "id": 1, "done": True})
+        token = s.do_kid_login({"person": mia})["token"]
+        self.assertIsNone(s.signed_in(token))  # never counts as a parent
+        mine = s.kid_state()["chores"]
+        self.assertEqual({c["id"] for c in mine}, {c["id"] for c in self.state()["chores"] if c["person"] == mia and c["today"]})
+        s.do_kid({"do": "toggle", "id": mine[0]["id"], "done": True})
+        self.assertTrue(next(c for c in s.kid_state()["chores"] if c["id"] == mine[0]["id"])["done"])
+        theirs = next(c["id"] for c in self.state()["chores"] if c["person"] == leo)
+        with self.assertRaises(server.Bad):
+            s.do_kid({"do": "toggle", "id": theirs, "done": True})
+        s.do_save({"kind": "quest", "title": "Sweep", "stars": 4, "when": "always"})
+        sweep = next(q["id"] for q in s.quests_today(dt.date.today().isoformat()) if q["title"] == "Sweep")
+        s.do_quest({"id": sweep, "step": "claim", "person": leo})
+        for step in ("finish", "drop", "did"):
+            with self.assertRaises(server.Bad):  # it's Leo's
+                s.do_kid({"do": "quest", "id": sweep, "step": step})
+        s.do_quest({"id": sweep, "step": "drop"})
+        had = s.balance(mia), s.balance(leo)
+        s.do_kid({"do": "quest", "id": sweep, "step": "claim", "person": leo})  # whatever it says, it's Mia
+        self.assertEqual(next(q for q in s.quests_today(dt.date.today().isoformat()) if q["id"] == sweep)["who"], [{"person": mia, "done": 0}])
+        s.do_kid({"do": "quest", "id": sweep, "step": "did", "people": [leo]})
+        self.assertEqual((s.balance(mia), s.balance(leo)), (had[0] + 2, had[1] + 2))
+
+    def test_kid_pins_and_sign_ins_never_turn_into_a_parents(self):
+        s, mia = self.s, self.kids[0]
+        s.db.execute("UPDATE people SET pin=NULL")
+        s.do_kid_pin({"person": mia, "pin": "2468"})
+        s.fails.clear()
+        self.assertFalse(self.state()["pinSet"])  # a kid's PIN isn't the parents' PIN
+        with self.assertRaises(server.Bad):
+            s.do_kid_login({"person": mia, "pin": "1111"})
+        token = s.do_kid_login({"person": mia, "pin": "2468"})["token"]
+        s.signed_in(token)
+        self.assertEqual(s.kid_state()["kid"]["id"], mia)
+        s.do_save({"kind": "person", "id": mia, "name": "Mia", "color": "#112233", "kid": True})
+        self.assertTrue(s.kid_in())  # an ordinary change keeps the tablet signed in
+        s.do_save({"kind": "person", "id": mia, "name": "Mia", "color": "#112233", "kid": False})
+        self.assertIsNone(s.signed_in(token))
+        leo = self.kids[1]
+        token = s.do_kid_login({"person": leo})["token"]
+        s.db.execute("UPDATE people SET kid=1 WHERE id=?", (mia,))
+        s.do_reset({"confirm": "START FRESH"})
+        s.do_save({"kind": "person", "name": "Pat", "color": "#112233", "kid": False})  # may get a removed kid's id
+        self.assertIsNone(s.signed_in(token))
+
     def test_early_dismissal_banner(self):
         label = next(n["id"] for n in self.state()["labels"] if n["banner"])
         tomorrow = (DAY + dt.timedelta(1)).isoformat()

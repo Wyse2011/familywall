@@ -1,4 +1,4 @@
-/* The phone's newer screens: meals, pantry, notes, lists, photos, smart home, and everything that connects to the outside. */
+/* The admin page's newer screens: meals, pantry, notes, lists, photos, smart home, and everything that connects to the outside. */
 function gap(n) { return el("div", { style: { height: (n || 12) + "px" } }); }
 function wide(label, go, more) { return el("button", Object.assign({ className: "wide", onclick: go }, more), label); }
 function note(text) { return el("p", { className: "sub", style: { margin: "4px 0 10px" } }, text); }
@@ -72,6 +72,45 @@ function recipeLink() {
     toast("Reading the page…");
     api("recipe_link", { url: v.url.trim() }).then(function (d) { editRecipe(d.recipe); toast("Check it over, then save."); }).catch(oops);
   });
+}
+/* Sorts a pasted recipe into name, ingredients and steps. The headings do most of the work. */
+function sortRecipe(text) {
+  var part = "", got = { title: "", ingredients: [], steps: [], link: "", serves: null, minutes: null }, headed = /^\W*(ingredients?|directions?|instructions?|method|steps|preparation)\W*$/im.test(text);
+  lines(text).forEach(function (x, i) {
+    var plain = x.replace(/[*_#]/g, "").trim(), m;
+    if (!plain) return;
+    if (/^\W*ingredients?\W*$/i.test(plain)) { part = "ingredients"; return; }
+    if (/^\W*(directions?|instructions?|method|steps|preparation)\W*$/i.test(plain)) { part = "steps"; return; }
+    if (/^notes?\W*$/i.test(plain)) { got.steps.push("Notes:"); part = "steps"; return; }
+    if (/^https?:\/\/\S+$/.test(plain)) { got.link = plain; return; }
+    if ((m = /^(?:serves|servings|yields?|makes)\W*(\d+)/i.exec(plain)) && plain.length < 40) { got.serves = +m[1]; return; }
+    if ((m = /^total(?: time)?\W*(?:(\d+)\s*h\w*)?\s*(?:(\d+)\s*m\w*)?$/i.exec(plain)) && (m[1] || m[2])) { got.minutes = 60 * (+m[1] || 0) + (+m[2] || 0); return; }
+    if (/^(prep|cook|total)(ping|ing)?(?: time)?\W/i.test(plain) && plain.length < 40 && !part) return;
+    if (!got.title) { got.title = plain.slice(0, 80); return; }
+    var bare = x.replace(/^[\s•▢□☐✓*·–—-]+(?=\S)/, "");
+    if (!headed) { if (part !== "steps" && (/^[\d¼½¾⅓⅔⅛]/.test(bare) && !/^\d+[.)]\s/.test(bare) || bare.length < 32 && !/[.!]$/.test(bare))) part = "ingredients"; else part = "steps"; }
+    if (part === "ingredients") got.ingredients.push(bare);
+    else if (part === "steps") { var step = bare.replace(/^(step\s*)?\d+\s*[.):]\s*/i, ""); if (step && !/^step\s*\d+$/i.test(step)) got.steps.push(step); }
+  });
+  got.ingredients = got.ingredients.join("\n"); got.steps = got.steps.join("\n");
+  return got;
+}
+function pasteRecipe() {
+  form("Paste a recipe", [{ key: "paste", label: "Copy the whole recipe from anywhere, with its name on the first line", type: "area", value: "" }], function (v) {
+    var r = sortRecipe(v.paste);
+    if (!r.title) return toast("Paste the recipe first.");
+    r.category = group; editRecipe(r); dirty = true; toast("Check it over, then save.");
+  });
+  app.querySelector("[type=submit]").textContent = "Sort it out";
+}
+/* In a kid's profile: how to put their own page on a tablet. */
+function kidTablet(p) {
+  var pic = el("img", { alt: "Code that opens the kids' page", style: { width: "150px", "border-radius": "12px", background: "#fff", display: "block" } }), url = location.origin + "/kids", pin = el("input", { id: "kidpin", inputMode: "numeric", maxLength: 8, autocomplete: "off", placeholder: p.hasPin ? "Type a new one to change it" : "4 to 8 digits" });
+  function save(body, words) { api("kid_pin", Object.assign({ person: p.id }, body)).then(load).then(function () { editPerson(person(p.id)); toast(words); }).catch(oops); }
+  app.append(el("h2", {}, p.name + "'s tablet"), el("div", { className: "card" }, el("div", { className: "row", style: { "align-items": "flex-start", "flex-wrap": "wrap" } }, pic, el("div", { className: "grow", style: { "min-width": "200px" } }, howto(1, "On the tablet, point the camera at this code, or open " + url), howto(2, "On an iPad, tap Share, then Add to Home Screen. It opens full screen like an app."), howto(3, "Open it from the new icon and tap " + p.name + "."))),
+    el("form", { onsubmit: function (e) { e.preventDefault(); if (pin.value) save({ pin: pin.value }, "PIN saved. " + p.name + "'s tablets will ask for it."); } }, el("label", { htmlFor: "kidpin" }, p.hasPin ? p.name + " has a PIN" : "PIN (optional), so a brother or sister can't sign in as " + p.name), el("div", { className: "row" }, pin, el("button", { type: "submit", className: "lit" }, "Save"))),
+    el("div", { className: "acts" }, p.hasPin > 0 && el("button", { onclick: function () { save({}, "PIN removed."); } }, "Remove PIN"), el("button", { onclick: function () { save({ keep: true }, p.name + " is signed out everywhere."); } }, "Sign out " + p.name + "'s tablets"))));
+  (window.qrcode ? Promise.resolve() : loadScript("/qr.js")).then(function () { var q = window.qrcode(0, "M"); q.addData(url); q.make(); pic.src = q.createDataURL(5, 10); }).catch(function () { pic.hidden = true; });
 }
 /* Shown on each recipe: everyone gives it 1 to 10. */
 function rateBox(r) {
@@ -312,7 +351,7 @@ function drawCodes() {
   show(el("h1", { className: "noprint" }, "Chore codes"), el("div", { className: "noprint" }, note("Print these and stick one where the chore happens, like on the feed bin. Pointing a phone camera at it opens that chore, ready to check off. No PIN needed on your home Wi-Fi."), el("button", { className: "main", onclick: function () { window.print(); } }, "Print")), gap(), spot);
   (window.qrcode ? Promise.resolve() : loadScript("/qr.js")).then(function () {
     spot.replaceChildren.apply(spot, S.chores.filter(function (c) { return person(c.person); }).map(function (c) {
-      var q = window.qrcode(0, "M"); q.addData(location.origin + "/phone#chore=" + c.id); q.make();
+      var q = window.qrcode(0, "M"); q.addData(location.origin + "/admin#chore=" + c.id); q.make();
       return el("div", {}, el("img", { src: q.createDataURL(6, 12), alt: "Code for " + c.title }), el("b", {}, (iconOf(c) ? iconOf(c) + " " : "") + c.title), person(c.person).name);
     }));
     if (!spot.children.length) spot.append(el("p", {}, "Add some chores first."));

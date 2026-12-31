@@ -3,7 +3,9 @@
 A wall calendar with chores and stars. It needs only Python 3, which Ubuntu and Debian include.
 
 - Wall screen: `http://SERVER:8080`
-- Phones: `http://SERVER:8080/phone` (each parent has a profile with their own PIN)
+- Admin page, for parents: `http://SERVER:8080/admin` (each parent has their own PIN). It changes its layout for a phone or a computer. The old
+  `/phone` address still works.
+- Kids' tablets: `http://SERVER:8080/kids` (a kid taps their name and sees only their own chores, what's up for grabs, and their stars)
 
 ## Install from GitHub (recommended)
 
@@ -15,7 +17,7 @@ Inside a new Debian container, as root:
     ./install.sh
 
 It then checks GitHub every five minutes. A new version on `main` is tested, installed, and picked up by the
-wall and phones by themselves. If it fails its tests or won't start, the old version and its data stay in place.
+wall, admin pages and tablets by themselves. If it fails its tests or won't start, the old version and its data stay in place.
 
 - Check now: `systemctl start familywall-update`
 - See what happened: `journalctl -u familywall-update -n 30`
@@ -30,13 +32,13 @@ Never commit family data. It lives only on the server.
 
 ## Add many recipes at once
 
-On the phone page: Settings, Bring in your data. A file like `{"familywall": 1, "recipes": [{"title": "Pancakes", "icon": "🥞", "category": "Breakfast",
+On the admin page: Settings, Bring in your data. A file like `{"familywall": 1, "recipes": [{"title": "Pancakes", "icon": "🥞", "category": "Breakfast",
 "dinner": false, "ingredients": "2 cups flour\n2 eggs", "steps": "Mix.\nCook."}]}` only adds. Names already there are skipped. A line ending in a
 colon, like `Sauce:`, shows as a heading. `serves`, `minutes` and `link` are optional.
 
 ## Bring in a family's own data
 
-On the phone page: Settings, Bring in your data. It takes a JSON file with people, events, chores and up-for-grabs tasks, shows what's
+On the admin page: Settings, Bring in your data. It takes a JSON file with people, events, chores and up-for-grabs tasks, shows what's
 in it, and replaces the sample data after saving a backup. Keep that file private: never add it to this repository.
 
 ## Install by hand
@@ -99,7 +101,7 @@ Another parent can set a new one: Family, tap the name, then Set a new PIN. If n
     sudo chown -R familywall:familywall /var/lib/familywall
     sudo systemctl start familywall
 
-Then open the phone page and create a new one right away.
+Then open the admin page and create a new one right away.
 
 ## Safety
 

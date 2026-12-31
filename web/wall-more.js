@@ -44,9 +44,9 @@ mealsSheet.full = true;
 function setDinner(iso, r) { send("meal_set", { day: iso, slot: "dinner", recipe: r && r.id }).then(function () { open(mealsSheet); toast(r ? r.title + " for " + dayName(iso).toLowerCase().replace(/^./, function (x) { return iso === S.now.slice(0, 10) ? x : x.toUpperCase(); }) + "." : "Cleared."); }).catch(oops); }
 function mealSheet(iso) {
   var list = mealsOn(iso), d = list.find(function (m) { return m.slot === "dinner"; });
-  return [el("h2", {}, dayName(iso) + "'s dinner"), el("p", {}, d ? d.title + (d.start ? ", start at " + clock(d.start) : "") : "Nothing picked yet. Choose a recipe, or type anything on your phone."),
+  return [el("h2", {}, dayName(iso) + "'s dinner"), el("p", {}, d ? d.title + (d.start ? ", start at " + clock(d.start) : "") : "Nothing picked yet. Choose a recipe, or type anything on the admin page."),
     d && el("div", { className: "chips" }, d.recipe && S.recipes.some(function (r) { return r.id === d.recipe; }) && chip("Open recipe", function () { openRecipe(d.recipe); }), chip("Clear", function () { setDinner(iso, null); })),
-    groupChips(), S.recipes.length ? el("div", { className: "rgrid", style: { "margin-top": "1.4rem", "max-height": "50vh" } }, (group ? inGroup() : dinners(S.recipes)).map(function (r) { return el("button", { className: "rcard", onclick: function () { setDinner(iso, r); } }, el("span", { className: "emo" }, r.icon || "🍲"), r.title, r.rating ? el("small", {}, "★ " + r.rating + " of 10") : ""); })) : el("p", {}, "Add recipes on your phone to pick from them here."),
+    groupChips(), S.recipes.length ? el("div", { className: "rgrid", style: { "margin-top": "1.4rem", "max-height": "50vh" } }, (group ? inGroup() : dinners(S.recipes)).map(function (r) { return el("button", { className: "rcard", onclick: function () { setDinner(iso, r); } }, el("span", { className: "emo" }, r.icon || "🍲"), r.title, r.rating ? el("small", {}, "★ " + r.rating + " of 10") : ""); })) : el("p", {}, "Add recipes on the admin page to pick from them here."),
     el("button", { className: "big plain", onclick: function () { open(mealsSheet); } }, "See the week")];
 }
 /* A wheel of up to ten dinners. Where it lands was chosen first, with favorites more likely. */
@@ -93,7 +93,7 @@ function notesSheet() {
   }) : el("div", { className: "none" }, "Nothing on this list yet.") : S.notes.length ? S.notes.map(function (n) {
     var p = n.person && who(n.person);
     return el("div", { className: "memo", style: { "--c": p ? p.color : "#c98a10" } }, el("div", { className: "t" }, n.body, el("small", {}, (p ? p.name + ", " : "") + dayName(n.at.slice(0, 10)).toLowerCase().replace(/^(?!today)./, function (x) { return x.toUpperCase(); }) + " " + clock(n.at.slice(11, 16)))), el("button", { "aria-label": "Remove note", onclick: function () { send("note_delete", { id: n.id }).then(redrawSheet).catch(oops); } }, "✕"));
-  }) : el("div", { className: "none" }, "No notes. Leave one here or from your phone.")),
+  }) : el("div", { className: "none" }, "No notes. Leave one here or from the admin page.")),
     list && list.items.some(function (i) { return i.done; }) && el("button", { className: "big plain", style: { margin: 0 }, onclick: function () { send("items_reset", { list: list.id }).then(redrawSheet).catch(oops); } }, "Uncheck everything for next time")];
 }
 notesSheet.full = true;
@@ -103,7 +103,7 @@ function houseSheet() {
   return [el("h2", {}, "Smart home"), !S.home.ok && el("p", {}, "Home Assistant isn't answering right now."), el("div", { className: "house" }, S.home.items.map(function (i) {
     var on = i.state === "on" || i.state === "open" || i.state === "playing", can = i.press && i.domain !== "cover";
     return el(can ? "button" : "div", { className: (on ? "on" : "") + (i.wrong ? " wrong" : ""), onclick: can ? function () { api("home_press", { id: i.id }).then(function () { toast("Sent."); setTimeout(function () { load().catch(oops); }, 1500); }).catch(oops); } : null },
-      el("span", { className: "emo" }, homePic(i)), el("b", {}, i.name), el("span", {}, stateWord(i)), el("small", {}, i.wrong ? "Outside your range" : can ? homeVerb(i) : i.domain === "cover" ? "Use a parent's phone" : ""));
+      el("span", { className: "emo" }, homePic(i)), el("b", {}, i.name), el("span", {}, stateWord(i)), el("small", {}, i.wrong ? "Outside your range" : can ? homeVerb(i) : i.domain === "cover" ? "Use the admin page" : ""));
   }))];
 }
 
@@ -136,7 +136,8 @@ var frame = { on: false, order: [], next: 0 };
 function frameTick() {
   if (!S) return;
   var box = $("frame"), idle = performance.now() - touched, busy = sheet || !$("alarm").hidden || timerEnds.length;
-  var want = S.album.length > 0 && S.slideMinutes > 0 && !busy && idle > S.slideMinutes * 6e4;
+  /* A screen nobody ever touches takes turns: photos for a while, then the calendar again. */
+  var want = S.album.length > 0 && S.slideMinutes > 0 && !busy && idle > S.slideMinutes * 6e4 && (touched > 0 || Math.floor(idle / (S.slideMinutes * 6e4)) % 2 === 1);
   if (want !== frame.on) { frame.on = want; box.hidden = !want; frame.next = 0; if (!want) [].forEach.call(box.querySelectorAll(".pic1"), function (n) { n.remove(); }); }
   if (!want) return;
   var iso = nowParts(), h = +iso.slice(11, 13), d = parseDay(iso), t = iso.slice(11, 16), ahead = S.events.find(function (e) { return e.on === iso.slice(0, 10) && e.start && e.start > t; });

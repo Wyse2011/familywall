@@ -31,12 +31,17 @@ from urllib.request import Request, urlopen
 HERE = os.path.dirname(os.path.abspath(__file__))
 PAGES = {
     "/": ("wall.html", "text/html; charset=utf-8"),
-    "/phone": ("phone.html", "text/html; charset=utf-8"),
+    "/admin": ("admin.html", "text/html; charset=utf-8"),
+    "/phone": ("admin.html", "text/html; charset=utf-8"),  # its old address, still used by saved icons and printed codes
+    "/kids": ("kids.html", "text/html; charset=utf-8"),
+    "/kids.json": ("kids.json", "application/manifest+json"),
+    "/icon-180.png": ("icon-180.png", "image/png"),
+    "/icon-512.png": ("icon-512.png", "image/png"),
     "/common.js": ("common.js", "text/javascript; charset=utf-8"),
     "/manifest.json": ("manifest.json", "application/manifest+json"),
     "/icon.svg": ("icon.svg", "image/svg+xml"),
     "/font.woff2": ("font.woff2", "font/woff2"),
-    "/phone-more.js": ("phone-more.js", "text/javascript; charset=utf-8"),
+    "/admin-more.js": ("admin-more.js", "text/javascript; charset=utf-8"),
     "/wall-more.js": ("wall-more.js", "text/javascript; charset=utf-8"),
     "/zxing.js": ("zxing.js", "text/javascript; charset=utf-8"),
     "/qr.js": ("qr.js", "text/javascript; charset=utf-8"),
@@ -873,7 +878,7 @@ class Store:
                 "weather": self.weather, "town": json.loads(self.get("place") or "{}").get("name"),
                 "weatherFailed": self.weather_failed, "family": self.get("familyName") or "Our family", "theme": self.get("theme") or "auto", "randomCount": self.random_count(),
                 "version": self.version, "release": self.release,
-                "pinSet": self.get("pin") is not None or any(p["hasPin"] for p in people),
+                "pinSet": self.get("pin") is not None or any(p["hasPin"] for p in people if not p["kid"]),
                 "parent": bool(parent), "me": parent["id"] if isinstance(parent, dict) else None}
 
     # -- parent PIN
@@ -925,6 +930,73 @@ class Store:
         self.me = self.one("SELECT p.* FROM sessions s JOIN people p ON p.id=s.person "
                            "WHERE s.token=? AND p.active=1 AND p.kid=0", self.token)
         return self.me
+
+    # -- the kids' own page
+    def kid_in(self):
+        """The kid a tablet is signed in as, or None. A kid's sign-in never opens anything meant for parents."""
+        return self.one("SELECT p.* FROM sessions s JOIN people p ON p.id=s.person WHERE s.token=? AND p.active=1 AND p.kid=1", self.token)
+
+    def kid_state(self):
+        """Only what one kid needs: their own list, what's up for grabs, and their stars."""
+        now, kid = dt.datetime.now(), self.kid_in()
+        today = now.date().isoformat()
+        kids = self.rows("SELECT id,name,color,substr(photo,1,8) AS photo,pin IS NOT NULL AS hasPin FROM people WHERE active=1 AND kid=1 ORDER BY id")
+        out = {"now": now.isoformat(timespec="seconds"), "version": self.version, "theme": self.get("theme") or "auto", "weather": self.weather,
+               "family": self.get("familyName") or "Our family", "kids": kids, "kid": None}
+        if not kid:
+            return out
+        chores = [self.task(c, now.date()) for c in self.rows("SELECT * FROM chores WHERE active=1 AND person=? ORDER BY id", kid["id"])]
+        out["kid"] = {"id": kid["id"], "name": kid["name"], "color": kid["color"], "photo": (kid["photo"] or "")[:8] or None, "pics": kid["pics"] or 0,
+                      "goal": kid["goal"], "cheer": kid["cheer"], "balance": self.balance(kid["id"]), "badges": self.badges(kid["id"], now.date())}
+        out["chores"] = [dict({k: c[k] for k in ("id", "title", "icon", "quarters", "kind", "slot", "notes", "alert", "due", "done", "pending")},
+                              ringing=self.ringing(c, now)) for c in chores if c["today"]]
+        out["quests"] = self.quests_today(today)
+        out["rewards"] = self.rows("SELECT id,title,quarters FROM rewards WHERE active=1 ORDER BY quarters")
+        out["requests"] = self.rows("SELECT id,title,quarters FROM requests WHERE status='pending' AND person=? ORDER BY id", kid["id"])
+        return out
+
+    def do_kid_login(self, body):
+        kid = self.person(body.get("person"), kid=True)
+        if kid["pin"]:
+            self.pin_matches(kid["pin"], body.get("pin"), kid["id"])
+        return self.session(kid["id"])
+
+    def do_kid(self, body):
+        """Everything a kid's tablet can do. It always acts as that kid, whatever the message says."""
+        kid, what = self.kid_in(), body.get("do")
+        if not kid:
+            raise Bad("Pick who you are first.", 401)
+        if what == "logout":
+            return self.do_logout({})
+        if what == "toggle":
+            if not self.one("SELECT 1 x FROM chores WHERE id=? AND person=? AND active=1", whole(body, "id", 1, 2 ** 53), kid["id"]):
+                raise Bad("That one isn't on your list.")
+            return self.do_toggle({"id": body["id"], "done": body.get("done")})
+        if what == "request":
+            return self.do_request({"person": kid["id"], "reward": body.get("reward")})
+        if what == "goal":
+            return self.do_goal({"person": kid["id"], "reward": body.get("reward")})
+        if what != "quest":
+            raise Bad("Unknown action.")
+        quest = next((q for q in self.quests_today(dt.date.today().isoformat()) if q["id"] == body.get("id")), None)
+        if quest and any(w["person"] != kid["id"] for w in quest["who"]):
+            raise Bad("Someone else has that one.")
+        send = {"id": body.get("id"), "step": body.get("step"), "person": kid["id"]}
+        if send["step"] == "did":
+            others = body.get("people") or []
+            send["people"] = [kid["id"]] + (others if isinstance(others, list) else [])
+        return self.do_quest(send)
+
+    def do_kid_pin(self, body):
+        """A parent sets or removes a kid's PIN, or signs their tablets out."""
+        kid = self.person(body.get("person"), kid=True)
+        if body.get("pin"):
+            self.store_pin(kid["id"], body["pin"])
+        elif not body.get("keep"):
+            self.db.execute("UPDATE people SET pin=NULL WHERE id=?", (kid["id"],))
+        self.fails.pop(kid["id"], None)
+        self.db.execute("DELETE FROM sessions WHERE person=?", (kid["id"],))
+        return {}
 
     # -- actions anyone in the house can take
     def do_setup(self, body):
@@ -1644,7 +1716,7 @@ class Store:
         if not any(i["id"] == body.get("id") for i in self.home_items()) or not PRESS.get(domain):
             raise Bad("That device isn't on the list.")
         if domain == "cover" and not me:
-            raise Bad("Doors can only be moved from a parent's phone.", 403)
+            raise Bad("Doors can only be moved from the admin page.", 403)
 
     def net_home_press(self, body):
         domain = body["id"].split(".")[0]
@@ -1943,7 +2015,11 @@ class Store:
                 values["pics"] = int(body["pics"] is True)
             table = "people"
             if values["kid"] and body.get("id"):
-                self.stop_parent(whole(body, "id", 1, 2 ** 53))
+                was = self.one("SELECT kid FROM people WHERE id=?", whole(body, "id", 1, 2 ** 53))
+                if was and not was["kid"]:
+                    self.stop_parent(body["id"])
+            elif body.get("id") and (self.one("SELECT kid FROM people WHERE id=?", whole(body, "id", 1, 2 ** 53)) or {}).get("kid"):
+                self.stop_parent(body["id"])  # a kid's tablet and PIN must not turn into a parent's
         elif kind == "chore":
             return self.save_task(body)
         elif kind == "reward":
@@ -2152,6 +2228,7 @@ class Store:
         for table in ("requests", "done", "quest_log", "quest_days", "quests", "timers", "shopping", "ledger",
                       "events", "chores", "rewards", "notes", "items", "lists", "meals", "ratings", "pantry", "reminders", "found"):
             self.db.execute("DELETE FROM " + table)
+        self.db.execute("DELETE FROM sessions WHERE person IN (SELECT id FROM people WHERE kid=1 OR active=0)")  # ids can be used again
         self.db.execute("DELETE FROM people WHERE kid=1 OR active=0")  # parents keep their sign-ins
         return {}
 
@@ -2182,6 +2259,7 @@ class Store:
                 who.setdefault(p["name"], self.one("SELECT MAX(id) n FROM people")["n"])
             for x in left:
                 if x["kid"]:
+                    self.db.execute("DELETE FROM sessions WHERE person=?", (x["id"],))  # its id can be used again
                     self.db.execute("DELETE FROM people WHERE id=?", (x["id"],))
             labels = {r["name"]: r["id"] for r in self.rows("SELECT id,name FROM labels WHERE active=1")}
             for item in data.get("labels", []):
@@ -2252,10 +2330,10 @@ OPEN = {"setup", "login", "toggle", "request", "quest", "timer_add", "timer_stop
         "shop_clear", "theme", "event_details", "recipe",
         "shop_many", "search", "snooze", "note_add", "note_delete", "item_add", "item_check", "item_delete", "items_reset",
         "meal_set", "meals_shop", "rate", "pantry_use", "reminder_done", "reminder_later", "goal", "barcode", "barcode_name",
-        "home_press"}
+        "home_press", "kid_login", "kid"}
 PARENT = {"decide", "adjust", "ledger", "save", "delete", "reset", "alerts", "alert_test", "options", "place",
           "place_set", "set_pin", "logout", "photo", "skip_day", "check", "album_add", "album_delete", "mail_set", "found_done", "home_set",
-          "home_list", "home_items", "track", "home_here", "recipe_link", "bring_in", "recipes_in"}
+          "home_list", "home_items", "track", "home_here", "recipe_link", "bring_in", "recipes_in", "kid_pin"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -2310,6 +2388,11 @@ class Handler(BaseHTTPRequestHandler):
                     return self.reply(200, f.read(), "image/jpeg")
             except OSError:
                 pass
+        if url.path == "/api/kid":
+            with self.store.lock:
+                self.store.signed_in(self.token())
+                body = self.store.kid_state()
+            return self.reply(200, body)
         if url.path != "/api/state":
             return self.reply(404, {"error": "Not found"})
         try:

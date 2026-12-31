@@ -1,4 +1,4 @@
-/* Shared by the wall and the phone page. Kept simple for older Android browsers. */
+/* Shared by the wall, the admin page and the kids' page. Kept simple for older Android browsers. */
 var DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 var MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 var STAR = "M12 1.8l3.1 6.5 7.1.9-5.2 4.9 1.3 7L12 17.7l-6.3 3.4 1.3-7L1.8 9.2l7.1-.9z";
@@ -280,3 +280,15 @@ function useBy(p) {
 function stateWord(i) { var n = parseFloat(i.state); return !isNaN(n) && isFinite(i.state) ? Math.round(n * 10) / 10 + (i.unit || "") : tidy(i.state.replace(/_/g, " ")); }
 function homePic(i) { return { light: "💡", "switch": "🔌", fan: "🌀", cover: "🚪", lock: "🔒", scene: "✨", script: "✨", media_player: "🎵", climate: "🌡️", binary_sensor: "🚪", sensor: /°|^[FC]$/.test(i.unit || "") ? "🌡️" : /%/.test(i.unit || "") ? "💧" : "📟" }[i.domain] || "🏠"; }
 function homeVerb(i) { return i.domain === "cover" ? (i.state === "open" ? "Close" : "Open") : i.domain === "scene" || i.domain === "script" ? "Run" : i.domain === "media_player" ? (i.state === "playing" ? "Pause" : "Play") : i.state === "on" ? "Turn off" : "Turn on"; }
+
+/* Bits of color, or the kid's own emoji, when something is finished. */
+function confetti(cheer) {
+  if (matchMedia("(prefers-reduced-motion: reduce)").matches || !document.body.animate) return;
+  var colors = ["#f2b01e", "#0f8f8c", "#d9573f", "#7a5bc7", "#3d83d1"], w = innerWidth, h = innerHeight, faces = cheer ? glyphs(cheer) : [];
+  for (var i = 0; i < 36; i++) (function (b) {
+    if (faces.length && i % 2) { b.className = "bit emobit"; b.textContent = faces[(i >> 1) % faces.length]; } else b.style.background = colors[i % 5]; b.style.left = w / 2 + "px"; b.style.top = h * .62 + "px";
+    document.body.append(b);
+    var x = (Math.random() - .5) * w * .9, y = -Math.random() * h * .45 - h * .08;
+    b.animate([{ transform: "translate(0,0)", opacity: 1 }, { transform: "translate(" + x * .8 + "px," + y + "px) rotate(300deg)", opacity: 1, offset: .45 }, { transform: "translate(" + x + "px," + h * .4 + "px) rotate(800deg)", opacity: 0 }], { duration: 1300 + Math.random() * 600, easing: "ease-out" }).onfinish = function () { b.remove(); };
+  })(el("i", { className: "bit" }));
+}

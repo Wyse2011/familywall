@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>My chores</title>
+<link rel="manifest" href="/kids.json">
+<link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="My chores">
+<meta name="theme-color" content="#17233f">
+<style>
+@font-face{font-family:Figtree;src:url(/font.woff2) format("woff2");font-weight:300 900;font-display:swap}
+:root{--ink:#17233f;--on:#fff;--soft:#5a6781;--line:#d3dcea;--page:#e6edf6;--card:#fff;--empty:#dce3ee;--gold:#f2b01e;--red:#b3261e;color-scheme:light}
+.dark{--ink:#edf2fb;--on:#111a2c;--soft:#a5b3cc;--line:#2c3a56;--page:#0d1423;--card:#18223a;--empty:#33425f;--red:#ff9d92;color-scheme:dark}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+[hidden]{display:none!important}
+html,body{overscroll-behavior:none}
+body{background:var(--page);color:var(--ink);font:20px/1.3 Figtree,"Avenir Next","Segoe UI",Roboto,system-ui,sans-serif;padding:calc(20px + env(safe-area-inset-top)) calc(24px + env(safe-area-inset-right)) calc(40px + env(safe-area-inset-bottom)) calc(24px + env(safe-area-inset-left));-webkit-user-select:none;user-select:none;touch-action:manipulation}
+button,input{font:inherit;color:inherit}
+button{border:0;cursor:pointer;background:none;padding:0;text-align:left}
+button:focus-visible,input:focus-visible{outline:4px solid #2f6fc4;outline-offset:2px}
+h1{font-size:36px;font-weight:800;line-height:1.1}h2{font-size:26px;font-weight:800;margin:0 0 12px}h3{font-size:19px;color:var(--soft);font-weight:700;margin:18px 0 8px}h2+h3{margin-top:0}
+.face{width:72px;height:72px;border-radius:50%;background:var(--c);color:#fff;font-style:normal;font-size:34px;font-weight:800;display:grid;place-items:center;flex:none}
+.face.photo{background-size:cover;background-position:center;box-shadow:0 0 0 4px var(--card),0 0 0 8px var(--c)}
+.stars{display:flex;flex:none}.star{width:26px;height:26px;display:block}.star-empty{fill:var(--empty)}.star-full{fill:var(--gold)}
+#top{display:flex;align-items:center;max-width:1280px;margin:0 auto 16px}
+#top .me{display:flex;align-items:center;flex:1;min-width:0;min-height:80px}#top .me>div{margin-left:20px;min-width:0}#top .me span{color:var(--soft);font-weight:600;display:block}
+#bank{display:flex;align-items:center;background:var(--card);border-radius:28px;padding:10px 22px;min-height:80px;font-size:40px;font-weight:800;flex:none}#bank .star{width:44px;height:44px;margin-left:8px}#bank small{font-size:16px;font-weight:700;color:var(--soft);margin-left:14px;max-width:90px;line-height:1.15}
+.bar{height:16px;border-radius:8px;background:var(--empty);overflow:hidden}.bar i{display:block;height:100%;border-radius:8px;background:var(--c,var(--gold));transition:width .5s}
+#way{max-width:1280px;margin:0 auto 24px}
+#two{display:grid;grid-template-columns:minmax(0,1fr);grid-gap:32px;max-width:1280px;margin:0 auto}
+@media(min-width:900px){#two{grid-template-columns:minmax(0,3fr) minmax(0,2fr)}#two.solo{grid-template-columns:minmax(0,1fr)}}
+.task{display:flex;align-items:center;width:100%;min-height:84px;background:var(--card);border-radius:24px;padding:12px 18px;margin-bottom:12px;border-left:10px solid var(--c)}
+.task .emo{font-size:38px;line-height:1;min-width:64px;margin-left:12px;text-align:center;flex:none;white-space:nowrap}.task .t{flex:1;min-width:0;font-size:23px;font-weight:700;margin:0 14px;overflow-wrap:break-word;word-wrap:break-word}.task .t small{display:block;font-size:17px;font-weight:600;color:var(--soft)}
+.tick{width:54px;height:54px;border-radius:50%;border:4px solid var(--c);display:grid;place-items:center;font-size:30px;font-weight:800;flex:none}
+.done .tick{background:var(--c);color:#fff}.done .t{color:var(--soft);text-decoration:line-through}.done .t small{text-decoration:none;display:inline-block;width:100%}.done{opacity:.75}
+.ring{box-shadow:0 0 0 5px var(--red)}.ring .t small{color:var(--red)}
+.mine{box-shadow:0 0 0 5px var(--gold)}
+.worth{font-weight:800;font-size:22px;margin-right:4px}
+.pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));grid-gap:16px}
+.pic{position:relative;background:var(--card);border-radius:30px;border:6px solid var(--c);padding:18px 8px 14px;min-height:210px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.pic .emo{font-size:84px;line-height:1.1;white-space:nowrap;letter-spacing:-.1em}.pic .emo.n2{font-size:60px}.pic .emo.n3{font-size:44px}.pic .t{font-size:21px;font-weight:700;margin:8px 0 6px}
+.pic .when{position:absolute;left:12px;top:8px;font-style:normal;font-size:28px}.pic .yes{position:absolute;left:0;right:0;top:0;bottom:0;display:grid;place-items:center;font-style:normal;font-size:110px;font-weight:800;color:#fff;background:rgba(30,140,80,.72);border-radius:22px}.pic.done{opacity:1;border-color:#2b8a57}.pic.done.wait .yes{background:rgba(23,35,63,.55)}
+.say{position:absolute;right:6px;top:6px;width:52px;height:52px;border-radius:50%;background:var(--page);display:grid;place-items:center;font-size:24px}.holder{position:relative;display:flex}.holder .pic{flex:1;min-width:0;padding-top:46px}.pic.done .t{text-decoration:none}
+.none{background:var(--card);border-radius:24px;padding:28px;text-align:center;font-weight:700;color:var(--soft)}.none b{display:block;font-size:64px;line-height:1.2}
+#sheet{position:fixed;left:0;top:0;right:0;bottom:0;background:rgba(9,15,30,.6);z-index:5;display:flex;align-items:center;justify-content:center;padding:20px}
+#sheet>div{background:var(--card);border-radius:32px;padding:28px;width:100%;max-width:620px;max-height:92vh;overflow:auto;-webkit-overflow-scrolling:touch;text-align:center}
+#sheet .huge{font-size:100px;line-height:1.1;display:block}#sheet h2{font-size:32px;margin:6px 0}#sheet p{color:var(--soft);font-weight:600;margin-bottom:18px}
+.big{display:block;width:100%;min-height:76px;border-radius:24px;font-weight:800;font-size:24px;text-align:center;padding:10px 18px;margin-top:12px;background:var(--c,#2b8a57);color:#fff}.big.plain{background:var(--page);color:var(--ink)}
+.want{background:var(--page);border-radius:22px;padding:16px 18px;margin-top:12px;text-align:left}.want .row{display:flex;align-items:center;font-weight:700;font-size:21px;margin-bottom:10px}.want .row>:first-child{flex:1;min-width:0;margin-right:10px}.want .bar{background:var(--empty)}
+.want .acts{display:flex;margin-top:12px}.want .acts button{flex:1;min-height:56px;border-radius:18px;background:var(--card);text-align:center;font-weight:700;font-size:18px;padding:0 8px}.want .acts button+button{margin-left:10px}.want .go{background:#2b8a57!important;color:#fff}
+.medals{display:grid;grid-template-columns:repeat(3,1fr);grid-gap:10px;margin-top:12px}.medals div{background:var(--page);border-radius:18px;padding:12px 6px;font-size:15px;font-weight:700;color:var(--soft)}.medals span{display:block;font-size:40px;-webkit-filter:grayscale(1);filter:grayscale(1);opacity:.35}.medals .got{color:var(--ink)}.medals .got span{-webkit-filter:none;filter:none;opacity:1}
+.who{max-width:900px;margin:8vh auto 0;text-align:center}.who h1{font-size:46px;margin-bottom:40px}.who .faces{display:flex;flex-wrap:wrap;justify-content:center}.who .faces button{margin:16px 26px;text-align:center;font-size:30px;font-weight:800}.who .face{width:190px;height:190px;font-size:88px;margin:0 auto 18px}
+.dots{display:flex;justify-content:center;margin:26px 0;height:28px}.dots i{width:24px;height:24px;border-radius:50%;border:4px solid var(--ink);margin:0 9px}.dots i.on{background:var(--ink)}
+.pad{display:grid;grid-template-columns:repeat(3,96px);grid-gap:16px;justify-content:center}.pad button{height:96px;border-radius:50%;background:var(--card);font-size:36px;font-weight:700;text-align:center}
+#lost{position:fixed;left:0;right:0;top:0;background:var(--red);color:var(--card);font-weight:700;font-size:18px;text-align:center;padding:calc(8px + env(safe-area-inset-top)) 10px 8px;z-index:7}
+#toast{z-index:8;position:fixed;left:50%;bottom:40px;-webkit-transform:translateX(-50%);transform:translateX(-50%);background:var(--ink);color:var(--on);padding:16px 26px;border-radius:20px;font-weight:700;opacity:0;pointer-events:none;transition:opacity .2s;max-width:90vw}#toast.show{opacity:1}
+.bit{position:fixed;width:18px;height:18px;z-index:9;pointer-events:none;border-radius:4px}.emobit{width:auto;height:auto;font-style:normal;font-size:44px}
+@media(max-width:560px){body{padding-left:14px;padding-right:14px;font-size:18px}h1{font-size:26px}.face{width:56px;height:56px;font-size:26px}#top .me>div{margin-left:12px}#bank{font-size:28px;padding:8px 14px;min-height:64px}#bank .star{width:30px;height:30px}#bank small{display:none}.pics{grid-template-columns:repeat(2,minmax(0,1fr))}.task{padding:10px 12px}.task .t{font-size:20px;margin:0 8px}.task .emo{min-width:40px;margin-left:8px;font-size:28px}.who .face{width:120px;height:120px;font-size:54px}.who .faces button{margin:12px}}
+</style>
+</head>
+<body>
+<div id="lost" hidden>Can't reach the family wall. Is the Wi-Fi on?</div>
+<main id="app"></main>
+<div id="sheet" role="dialog" aria-modal="true" hidden></div>
+<div id="toast" role="status"></div>
+<script src="/common.js"></script>
+<script>
+/* One kid's own page. Written simply, because kids often get the oldest tablets. */
+var S = null, seen = "", first = "", busy = false, sheet = null, app = document.getElementById("app"), box = document.getElementById("sheet"), lost = document.getElementById("lost");
+/* Kept apart from a parent's sign-in, so both can be used on one device. */
+parentToken = "";
+try { parentToken = localStorage.getItem("kid") || ""; } catch (e) { /* storage is optional */ }
+function remember(t) { parentToken = t; try { localStorage.setItem("kid", t); } catch (e) { /* stays signed in until reload */ } }
+function fill(node, kids) { while (node.firstChild) node.removeChild(node.firstChild); kids.forEach(function add(k) { if (Array.isArray(k)) k.forEach(add); else if (k) node.append(k); }); }
+function kidNamed(id) { return S.kids.filter(function (k) { return k.id === id; })[0] || { name: "Someone", color: "#5a6781" }; }
+
+function load() {
+  return api("kid").then(function (d) {
+    lost.hidden = true;
+    first = first || d.version;
+    if (d.version !== first && !sheet) return location.reload();  // a new version was installed
+    S = d; applyTheme(S);
+    var key = JSON.stringify([S.kid, S.kids, S.chores, S.quests, S.rewards, S.requests, S.family, S.now.slice(0, 10)]);
+    if (key === seen) return;
+    seen = key; draw();
+  });
+}
+function draw() {
+  if (!S.kid) return drawWho();
+  drawKid(); redraw();
+}
+/* Sends something, then shows what changed. Extra taps are ignored until it's finished. */
+function send(body) {
+  if (busy) return Promise.reject({ quiet: true });
+  busy = true;
+  return api("kid", body).then(load).then(function () { busy = false; }, function (e) { busy = false; if (e.status === 401) { remember(""); seen = ""; shut(); load(); } throw e; });
+}
+function fail(e) { if (!e.quiet) oops(e); }
+
+/* ---- Who is it? ---- */
+function drawWho() {
+  shut();
+  fill(app, [el("div", { className: "who" }, el("h1", {}, S.kids.length ? "Who are you?" : "No kids yet"), !S.kids.length && el("p", {}, "A parent can add you on the admin page, under Family."),
+    el("div", { className: "faces" }, S.kids.map(function (k) { return el("button", { onclick: function () { if (k.hasPin) return pinPad(k); enter(k, ""); } }, face(k), k.name); })))]);
+}
+function enter(k, pin) {
+  return api("kid_login", { person: k.id, pin: pin }).then(function (r) { remember(r.token); shut(); seen = ""; return load(); });
+}
+function pinPad(k) {
+  var typed = "", dots = el("div", { className: "dots" });
+  function show() { fill(dots, typed.split("").map(function () { return el("i", { className: "on" }); })); }
+  function press(n) { return el("button", { onclick: function () { if (typed.length < 8) typed += n; show(); } }, n); }
+  function go() { var t = typed; typed = ""; show(); if (t) enter(k, t).catch(oops); }
+  open(function () {
+    return [face(k), el("h2", {}, "Hi " + k.name + "!"), el("p", {}, "Type your secret number, then tap Go."), dots,
+      el("div", { className: "pad" }, ["1", "2", "3", "4", "5", "6", "7", "8", "9"].map(press), el("button", { "aria-label": "Erase", onclick: function () { typed = typed.slice(0, -1); show(); } }, "⌫"), press("0"), el("button", { style: { background: "#2b8a57", color: "#fff", "font-size": "28px" }, onclick: go }, "Go")),
+      close("Back")];
+  });
+}
+
+/* ---- One kid's page ---- */
+function open(make) { sheet = make; redraw(); box.firstChild.scrollTop = 0; }
+function shut() { sheet = null; box.hidden = true; fill(box, []); }
+function redraw() {
+  if (!sheet) return;
+  var parts = sheet(), at = box.firstChild ? box.firstChild.scrollTop : 0;
+  if (!parts) return shut();
+  fill(box, [el("div", {}, parts)]); box.hidden = false; box.firstChild.scrollTop = at;
+}
+box.onclick = function (e) { if (e.target === box) shut(); };
+function close(name) { return el("button", { className: "big plain", onclick: shut }, name || "Close"); }
+/* Reads a name out loud, for kids who can't read yet. */
+function speaker(words) {
+  if (!window.speechSynthesis || !S.kid.pics) return null;
+  return el("button", { className: "say", "aria-label": "Hear it", onclick: function () { var u = new SpeechSynthesisUtterance(words); u.lang = "en-US"; u.rate = .9; speechSynthesis.cancel(); speechSynthesis.speak(u); } }, "🔊");
+}
+var WHEN = { morning: "🌅", afternoon: "☀️", evening: "🌙" };
+function drawKid() {
+  var k = S.kid, list = inOrder(S.chores), done = list.filter(function (c) { return c.done; }).length, left = list.length - done, grabs = S.quests;
+  function part(kind, title) { var some = list.filter(function (c) { return (c.kind === "routine") === (kind === "routine"); }); return some.length ? [el("h3", {}, title), some.map(chore)] : null; }
+  document.title = k.name + "'s chores";
+  document.documentElement.style.setProperty("--c", k.color);
+  fill(app, [el("div", { id: "top" }, el("button", { className: "me", "aria-label": "Switch to someone else", onclick: switcher }, face(k), el("div", {}, el("h1", {}, k.name), el("span", {}, !list.length ? "Nothing on your list today" : left ? left + " left to do" : "All done today!"))),
+      el("button", { id: "bank", "aria-label": stars(k.balance) + " stars, see rewards", onclick: function () { open(rewardSheet); } }, stars(k.balance), starIcon(4), el("small", {}, S.requests.length ? "Waiting for a parent" : "See rewards"))),
+    list.length > 0 && el("div", { id: "way" }, el("div", { className: "bar" }, el("i", { style: { width: 100 * done / list.length + "%" } }))),
+    el("div", { id: "two", className: grabs.length ? "" : "solo" },
+      el("section", {}, el("h2", {}, "My chores"), !list.length ? el("div", { className: "none" }, el("b", {}, "🎈"), "Nothing to do today.") : k.pics ? el("div", { className: "pics" }, list.map(picture)) : [part("routine", "Routines"), part("chore", "Chores")]),
+      grabs.length > 0 && el("section", {}, el("h2", {}, "Up for grabs"), k.pics ? el("div", { className: "pics" }, grabs.map(grabPicture)) : grabs.map(grab)))]);
+}
+function noteFor(c) { return c.pending ? "Waiting for a parent to check" : c.ringing ? "Needs doing now!" : c.due < S.now.slice(0, 10) && !c.done ? "Was due " + shortDay(c.due) : [slotName(c), c.alert && !c.done && "by " + clock(c.alert), c.notes].filter(Boolean).join(" · "); }
+function chore(c) {
+  return el("button", { className: "task" + (c.done ? " done" : c.ringing ? " ring" : ""), "aria-pressed": c.done, onclick: function () { tap(c); } }, el("span", { className: "tick" }, c.pending ? "…" : c.done ? "✓" : ""),
+    iconOf(c) && el("span", { className: "emo" }, iconOf(c)), el("span", { className: "t" }, c.title, noteFor(c) && el("small", {}, noteFor(c))), c.quarters > 0 && [el("span", { className: "worth" }, stars(c.quarters)), starIcon(4)]);
+}
+function tile(cls, pic, title, quarters, over, when, go) {
+  return el("div", { className: "holder" }, el("button", { className: "pic" + cls, "aria-label": title, onclick: go }, when && el("i", { className: "when" }, when), el("span", { className: "emo n" + Math.min(3, glyphs(pic || "⭐").length) }, pic || "⭐"), el("span", { className: "t" }, title), quarters > 0 && starRow(quarters), over && el("i", { className: "yes" }, over)), !over && speaker(title));
+}
+function picture(c) { return tile((c.done ? " done" + (c.pending ? " wait" : "") : c.ringing ? " ring" : ""), iconOf(c), c.title, c.quarters, c.done && (c.pending ? "⏳" : "✓"), WHEN[c.slot], function () { tap(c); }); }
+function tap(c) {
+  if (c.done) return open(function () { return [el("span", { className: "huge" }, iconOf(c) || "⭐"), el("h2", {}, c.title), el("p", {}, "Not done after all?"), el("button", { className: "big plain", onclick: function () { send({ do: "toggle", id: c.id, done: false }).then(shut).catch(fail); } }, "Put it back on my list"), el("button", { className: "big", onclick: shut }, "It's done!")]; });
+  send({ do: "toggle", id: c.id, done: true }).then(function () {
+    var now = S.chores.filter(function (x) { return x.id === c.id; })[0], left = S.chores.filter(function (x) { return !x.done; }).length;
+    confetti(S.kid.cheer); toast(now && now.pending ? "Nice work! A parent will check it." : left ? "Nice work!" : "You finished everything! 🎉");
+  }).catch(fail);
+}
+
+/* ---- Up for grabs ---- */
+function standing(q) {
+  var w = q.who[0], mine = q.who.some(function (x) { return x.person === S.kid.id; });
+  return { over: !!w && !!w.done, mine: mine, taken: !!w && !mine, note: !w ? (q.team ? "Everyone together" : q.kind === "random" ? "Today's surprise" : q.kind === "once" ? "One time only" : "First to claim it")
+    : w.done ? "Done by " + (q.team ? "everyone" : listNames(q.who.map(function (x) { return x.person === S.kid.id ? "you" : kidNamed(x.person).name; }))) : mine ? "You're on it!" : kidNamed(w.person).name + " is on it" };
+}
+function grab(q) {
+  var s = standing(q);
+  return el("button", { className: "task" + (s.over ? " done" : s.mine ? " mine" : ""), style: { "--c": s.taken && !q.team ? kidNamed(q.who[0].person).color : s.mine ? S.kid.color : "#7a5bc7" }, onclick: function () { pickUp(q); } }, iconOf(q) && el("span", { className: "emo" }, iconOf(q)), el("span", { className: "t" }, q.title, el("small", {}, s.note)), el("span", { className: "worth" }, stars(q.quarters)), starIcon(4));
+}
+function grabPicture(q) {
+  var s = standing(q), n = tile((s.over ? " done" : s.taken ? " done wait" : s.mine ? " mine" : ""), iconOf(q), q.title, q.quarters, s.over ? "✓" : s.taken ? kidNamed(q.who[0].person).name.slice(0, 1) : null, null, function () { pickUp(q); });
+  if (!s.over) n.firstChild.style.setProperty("--c", s.mine ? S.kid.color : "#7a5bc7");
+  return n;
+}
+function pickUp(old) {
+  var s = standing(old);
+  if (s.over) return toast(s.note + ".");
+  if (s.taken) return toast(s.note + ".");
+  function step(name, more, message, party) { return function () { send(Object.assign({ do: "quest", id: old.id, step: name }, more)).then(function () { shut(); if (party) confetti(S.kid.cheer); toast(message); }).catch(fail); }; }
+  open(function () {
+    var q = S.quests.filter(function (x) { return x.id === old.id; })[0], now = q && standing(q), others = S.kids.filter(function (k) { return k.id !== S.kid.id; });
+    if (!q || now.over || now.taken) return null;
+    var top = [el("span", { className: "huge" }, iconOf(q) || "⭐"), el("h2", {}, q.title), el("p", {}, "Worth " + starWord(q.quarters) + (q.team ? " for everyone" : ""))];
+    if (S.kid.pics) top.push(el("div", { style: { position: "relative", height: "52px", "margin-bottom": "8px" } }, (function () { var b = speaker(q.title); if (b) { b.style.right = "50%"; b.style.marginRight = "-26px"; } return b; })()));
+    if (q.team) return top.concat(el("button", { className: "big", onclick: step("finish", {}, "Great teamwork!", true) }, "✅ We all did it"), close());
+    return top.concat(now.mine ? el("button", { className: "big", onclick: step("finish", {}, "You earned " + starWord(q.quarters) + "!", true) }, "✅ I finished it!") : [el("button", { className: "big", style: { "--c": S.kid.color }, onclick: step("claim", {}, "It's yours!") }, "✋ I'll do it"), el("button", { className: "big", onclick: step("did", {}, "You earned " + starWord(q.quarters) + "!", true) }, "✅ I already did it")],
+      others.map(function (k) { var each = starWord(shareOf(q.quarters, 2)); return el("button", { className: "big plain", onclick: step("did", { people: [k.id] }, "You each earned " + each + "!", true) }, "👫 " + k.name + " and I did it (" + each + " each)"); }),
+      now.mine && el("button", { className: "big plain", onclick: step("drop", {}, "Back up for grabs.") }, "↩️ Give it back"), close());
+  });
+}
+
+/* ---- Stars and rewards ---- */
+function rewardSheet() {
+  var k = S.kid, held = S.requests.reduce(function (n, r) { return n + r.quarters; }, 0), free = k.balance - held;
+  return [el("h2", {}, "You have " + starWord(k.balance)), el("p", {}, held ? "Waiting for a parent: " + S.requests.map(function (r) { return r.title; }).join(", ") : S.rewards.length ? "What are you saving for?" : "No rewards yet. Ask a parent to add some."),
+    S.rewards.map(function (r) {
+      var ok = free >= r.quarters, aim = k.goal === r.id;
+      return el("div", { className: "want" }, el("div", { className: "row" }, el("span", {}, (guessIcon(r.title) + " " + r.title).trim()), stars(r.quarters), starIcon(4)), el("div", { className: "bar" }, el("i", { style: { width: Math.max(0, Math.min(100, 100 * free / r.quarters)) + "%", "--c": "var(--gold)" } })),
+        el("div", { className: "acts" }, el("button", { onclick: function () { send({ do: "goal", reward: aim ? null : r.id }).then(redraw).catch(fail); } }, aim ? "⭐ Saving for this" : "Save for this"),
+          el("button", { className: ok ? "go" : "", onclick: function () { if (!ok) return toast(stars(r.quarters - free) + " more to go!"); send({ do: "request", reward: r.id }).then(function () { shut(); toast("Asked! A parent will say yes or not yet."); }).catch(fail); } }, ok ? "Ask for it" : stars(r.quarters - free) + " more to go")));
+    }), el("h3", {}, "My badges"), el("div", { className: "medals" }, k.badges.map(function (b) { return el("div", { className: b.got ? "got" : "" }, el("span", {}, b.icon), b.name); })), close()];
+}
+function switcher() {
+  open(function () { return [face(S.kid), el("h2", {}, "Not " + S.kid.name + "?"), el("p", {}, "This signs " + S.kid.name + " out on this tablet."), el("button", { className: "big plain", onclick: function () { send({ do: "logout" }).then(function () { remember(""); seen = ""; return load(); }).catch(fail); } }, "Switch to someone else"), el("button", { className: "big", onclick: shut }, "I'm " + S.kid.name)]; });
+}
+(function loop() {
+  var wait = document.hidden || busy ? Promise.resolve() : load();
+  wait.catch(function () { lost.hidden = false; }).then(function () { setTimeout(loop, 5000); });
+})();
+document.addEventListener("visibilitychange", function () { if (!document.hidden && !busy) load().catch(function () { lost.hidden = false; }); });
+</script>
+</body>
+</html>

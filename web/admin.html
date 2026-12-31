@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Family Wall</title>
+<title>Family Wall admin</title>
 <link rel="manifest" href="/manifest.json">
 <link rel="icon" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon-180.png">
 <meta name="theme-color" content="#17233f">
 <style>
 @font-face{font-family:Figtree;src:url(/font.woff2) format("woff2");font-weight:300 900;font-display:swap}
@@ -139,31 +140,101 @@ a{color:inherit}.linkbtn{display:inline-flex;align-items:center;min-height:44px;
 .badges{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:14px}.badges>div{text-align:center;font-size:12px;font-weight:600;color:var(--soft);background:var(--page);border-radius:12px;padding:10px 6px}.badges span{display:block;font-size:30px;filter:grayscale(1);opacity:.35}.badges .got{color:var(--ink)}.badges .got span{filter:none;opacity:1}
 .codes{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}.codes>div{background:#fff;color:#111;border-radius:12px;padding:12px;text-align:center;font-size:14px;break-inside:avoid}.codes img{width:100%;image-rendering:pixelated;display:block}.codes b{display:block}
 .scan{min-height:80vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;font-size:18px}.huge{font-size:96px;line-height:1.1}.scan .main{min-height:64px;font-size:22px;padding:0 48px;border-radius:32px}.scan>button:last-child{background:none;color:var(--soft)}
-@media print{body{background:#fff;padding:0;max-width:none}#tabs,#fab,#toast,.noprint{display:none!important}.codes{grid-template-columns:repeat(3,1fr)}.codes>div{border:1px dashed #999}}
+/* Computers: a menu down the side, and room to work. */
+#side{display:none}
+@media(min-width:1000px){
+body{max-width:none;padding:28px 40px 60px 272px;min-height:100vh}
+#tabs{display:none!important}
+body.alone{padding-left:40px}body.alone #app{max-width:460px;margin:10vh auto 0}
+#side{display:flex;flex-direction:column;position:fixed;left:0;top:0;bottom:0;width:232px;background:var(--card);padding:18px 12px;overflow-y:auto;z-index:3}
+#side h1{font-size:20px;margin:0 10px 12px}#side hr{border:0;border-top:1px solid var(--line);margin:8px 10px}
+#side button{display:flex;align-items:center;gap:11px;width:100%;min-height:39px;padding:0 10px;font-size:15px;font-weight:600;text-align:left;background:none;flex:none}
+#side button:hover{background:var(--page)}#side [aria-current=page]{background:var(--ink)!important;color:var(--on)}
+#side .ic{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;flex:none}#side svg{width:16px;height:16px;fill:none;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+#side em{margin-left:auto;min-width:22px;height:22px;border-radius:11px;padding:0 6px;background:var(--red);color:var(--card);font-style:normal;font-size:13px;line-height:22px;text-align:center}#side .face{width:28px;height:28px;font-size:14px}#side .face.photo{box-shadow:none}
+#app{max-width:820px}#app.on-calendar{max-width:1500px}#app.on-recipes{max-width:1500px}#app.on-chores,#app.on-meals,#app.on-photos,#app.on-pantry{max-width:1200px}
+#app button:not(:disabled):hover{filter:brightness(.97)}.dark #app button:hover{filter:brightness(1.15)}
+#app.on-home .hub.sm{display:none}.item:hover{cursor:pointer}
+.cal{top:0;margin:-28px 0 0;padding:24px 0 10px}.cal .seg{max-width:360px}.cal h1{font-size:26px}
+.month{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:24px;align-items:start}.month h2{margin-top:10px}
+.mon button{min-height:124px;padding:5px 5px;font-size:13px;border-left:1px solid var(--line)}.mon b{align-self:flex-start}.mon s{padding:2px 5px}.mon em{text-align:left;padding-left:4px}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:28px}.album{grid-template-columns:repeat(6,1fr)}
+#fab{right:36px;bottom:30px;width:auto;border-radius:30px;padding:0 24px;font-size:0}#fab:after{content:"+ Add";font-size:18px;font-weight:800}
+#toast{left:calc(50% + 116px)}#quick{align-items:center}#quick form{border-radius:20px;max-width:560px}
+.split{display:grid;grid-template-columns:320px minmax(0,1fr);gap:32px;align-items:start}
+.split .shelf{position:sticky;top:28px;height:calc(100vh - 56px);display:flex;flex-direction:column}.split .hub{display:block;overflow-y:auto;flex:1;min-height:0;margin-right:-8px;padding-right:8px}
+.split .hub button{flex-direction:row;width:100%;min-height:44px;padding:5px 10px;margin-bottom:4px;border-radius:12px;text-align:left;font-size:15px;gap:10px;background:none}.split .hub button:hover{background:var(--card)}.split .hub .emo{font-size:24px;width:30px;text-align:center}.split .hub button .sub{margin-left:auto;text-align:right}
+.split .hub [aria-current=true]{background:var(--card);box-shadow:inset 4px 0 0 var(--gold)}
+.pane form.card{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:0 16px;padding:20px}.pane form>*{grid-column:1/-1;order:9}.pane .f-title{grid-column:span 4;order:1}.pane .f-icon{grid-column:span 2;order:2}.pane .f-category,.pane .f-minutes,.pane .f-serves{grid-column:span 2;order:3}.pane .f-dinner{order:4}.pane .f-ingredients{grid-column:span 2;order:5}.pane .f-steps{grid-column:span 4;order:5}.pane .f-link{order:6}
+.pane .f-ingredients textarea,.pane .f-steps textarea{height:46vh}.pane textarea{line-height:1.55}.pane .f-paste textarea{height:60vh}
+.pane .acts{justify-content:flex-end}.pane .acts button{flex:0 0 150px}
+.read{display:grid;grid-template-columns:minmax(260px,2fr) 3fr;gap:16px;align-items:start}
+}
+.f-ingredients textarea,.f-steps textarea,.f-paste textarea{min-height:170px}
+@media print{#side,.shelf{display:none!important}body{background:#fff;padding:0;max-width:none}#tabs,#fab,#toast,.noprint{display:none!important}.codes{grid-template-columns:repeat(3,1fr)}.codes>div{border:1px dashed #999}}
 /* Stop Chrome's swipe-to-go-back from leaving the page when swiping between days. */
 html,body{overscroll-behavior-x:none}
 </style>
 </head>
 <body>
 <div id="tabs" role="navigation" hidden></div>
+<nav id="side" hidden></nav>
 <main id="app"></main>
 <button id="fab" aria-label="Quick add" hidden>+</button>
 <div id="quick" role="dialog" aria-modal="true" hidden></div>
 <div id="toast" role="status"></div>
 <script src="/common.js"></script>
-<script src="/phone-more.js"></script>
+<script src="/admin-more.js"></script>
 <script>
-var S = null, tab = "home", view = "day", cursor = "", only = 0, place = "", editing = false, seen = "", firstVersion = "";
+/* Phones and computers use the same page. Wide screens get a side menu and more room. */
+var wideScreen = matchMedia("(min-width:1000px)"), dirty = false;
+function desk() { return wideScreen.matches; }
+var S = null, tab = "home", view = desk() ? "month" : "day", cursor = "", only = 0, place = "", editing = false, seen = "", firstVersion = "";
 var app = document.getElementById("app"), tabs = document.getElementById("tabs"), fab = document.getElementById("fab"), quick = document.getElementById("quick");
 var TABS = [["home", "Home"], ["calendar", "Calendar"], ["stars", "Stars"], ["chores", "Chores"], ["shop", "Shop"], ["recipes", "Recipes"]];
 function flat(list) { return [].slice.call(list).reduce(function (a, x) { return a.concat(Array.isArray(x) ? flat(x) : x ? [x] : []); }, []); }
-function show() { app.replaceChildren.apply(app, flat(arguments));
+function show() {
+  var parts = flat(arguments);
+  dirty = false; app.className = "on-" + tab;
+  if (desk() && tab === "recipes" && S.parent) shelve(parts);
+  else app.replaceChildren.apply(app, parts);
+  drawSide();
   tabs.hidden = !S.parent || !person(S.me).hasPin || tab === "home";
   fab.hidden = editing || !S.parent;
   /* Keep the scroll position when the same screen just refreshes. */
   var here = editing ? "form" + Math.random() : [tab, view, cursor].join();
   if (here !== place) { place = here; window.scrollTo(0, 0); }
 }
+/* The computer's side menu. */
+var MENU = [["home", "Home"], ["calendar", "Calendar"], ["chores", "Chores"], ["quests", "Up for grabs"], ["stars", "Stars"], ["rewards", "Rewards"], 0, ["shop", "Shopping"], ["meals", "Meals"], ["recipes", "Recipes"], ["pantry", "Pantry"], 0, ["notes", "Notes"], ["lists", "Lists"], ["remind", "Reminders"], ["photos", "Photos"], ["house", "Smart home"], 0, ["family", "Family"], ["settings", "Settings"]];
+function drawSide() {
+  var side = document.getElementById("side");
+  side.hidden = !S.parent || !person(S.me).hasPin;
+  if (side.hidden || !desk()) { document.body.classList.toggle("alone", side.hidden); return; }
+  document.body.classList.remove("alone");
+  var count = { stars: S.requests.length, chores: S.checks.length, shop: S.shopping.filter(function (i) { return !i.done; }).length, remind: S.reminders.filter(function (r) { return r.due; }).length };
+  var now = tab === "chores" && folk < 0 ? "quests" : tab === "history" || tab === "badges" ? "stars" : tab === "checks" ? "chores" : tab === "search" ? "calendar" : tab, at = side.scrollTop;
+  function line(on, pic, name, n, go) { var b = el("button", { onclick: go }, pic, name, n ? el("em", {}, String(n)) : null); if (on) b.setAttribute("aria-current", "page"); return b; }
+  side.replaceChildren.apply(side, [el("h1", {}, S.family)].concat(MENU.map(function (m) {
+    if (!m) return el("hr");
+    return line(m[0] === now, badge(m[0]), m[1], count[m[0]], function () {
+      if (m[0] === "quests" || m[0] === "chores") { if (!leaving()) return; dirty = false; folk = m[0] === "quests" ? -1 : 0; return openTab(m[0] === "chores" && S.checks.length ? "checks" : "chores"); }
+      openTab(m[0]);
+    });
+  }), el("hr"), line(tab === "me", face(person(S.me)), person(S.me).name, 0, function () { openTab("me"); })));
+  side.scrollTop = at;
+}
+/* Asks before throwing away something half typed. */
+function leaving() { return !dirty || confirm("Leave without saving what you typed?"); }
+app.addEventListener("input", function (e) { if (editing && S && S.parent && e.target.closest("form") && !e.target.closest(".say")) dirty = true; });
+window.addEventListener("beforeunload", function (e) { if (dirty) { e.preventDefault(); e.returnValue = ""; } });
+wideScreen.addEventListener("change", function () { if (S && !editing) { place = ""; draw(); } else if (S) drawSide(); });
+document.addEventListener("keydown", function (e) {
+  var form = app.querySelector("form.card"), typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") { e.preventDefault(); if (editing && form && S.parent) form.querySelector("[type=submit]").click(); }
+  else if (e.key === "Escape" && quick.hidden && editing && form && S.parent) { if (leaving()) back(); }
+  else if (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey) { var box = app.querySelector("input[type=search],#say"); if (box) { e.preventDefault(); box.focus(); } }
+});
 function person(id) { return S.people.find(function (p) { return p.id === id; }); }
 function kids() { return S.people.filter(function (p) { return p.kid; }); }
 
@@ -198,7 +269,7 @@ function act(path, body, message) {
 }
 function draw() {
   if (editing) return;
-  if (location.hash.slice(0, 7) === "#chore=") return drawScan(+location.hash.slice(7));
+  if (location.hash.slice(0, 7) === "#chore=") return document.body.classList.add("alone"), drawScan(+location.hash.slice(7));
   if (!S.parent) return drawPin();
   if (!person(S.me).hasPin) return choosePin(person(S.me), true);
   /* A link ending in #names=Ann,Bob opens the names form already filled in. */
@@ -219,10 +290,12 @@ function draw() {
 /* The phone's own back button closes a form first, then returns to Home. */
 var away = false;
 function leave() { if (!away) { away = true; history.pushState({ away: 1 }, ""); } }
-function goHome() { if (away) history.back(); else setHome(); }
+function goHome() { if (!leaving()) return; dirty = false; if (away) history.back(); else setHome(); }
 function setHome() { editing = false; tab = "home"; cursor = S.now.slice(0, 10); seen = ""; draw(); refresh().catch(oops); }
 function openTab(name) {
   if (name === "home") return goHome();
+  if (!leaving()) return;
+  dirty = false; if (name === "recipes") reading = 0;
   if (name === "calendar" && tab === "calendar") cursor = S.now.slice(0, 10);
   leave(); editing = false; tab = name; draw();
   if (name === "calendar") refresh().catch(oops);
@@ -230,6 +303,8 @@ function openTab(name) {
 window.addEventListener("popstate", function () {
   if (!away || !S || !S.parent) return;
   away = false;
+  if (!leaving()) return leave();
+  dirty = false;
   if (editing && tab !== "home") { closeQuick(); leave(); return draw(); }
   closeQuick(); setHome();
 });
@@ -275,7 +350,7 @@ function drawHome() {
       tile("house", "Smart home"), tile("photos", "Photos"), tile("family", "Family"), tile("settings", "Settings")),
     homeCards(),
     S.chores.filter(function (c) { return c.ringing; }).map(function (c) {
-      return el("div", { className: "late-card" }, el("span", { className: "emo" }, iconOf(c) || "⏰"), el("span", { className: "grow" }, el("b", {}, c.title), (person(c.person) || {}).name + ", by " + byTime(c.alert)), el("button", { onclick: function () { act("toggle", { id: c.id, done: true }, "Done."); } }, "Done"));
+      return el("div", { className: "late-card" }, el("span", { className: "emo" }, iconOf(c) || "⏰"), el("span", { className: "grow" }, el("b", {}, c.title), (person(c.person) || {}).name + ", by " + byTime(c.alert)), el("button", { onclick: function () { act("snooze", { ids: [c.id], minutes: 30 }, "It will come back in 30 minutes."); } }, "30 min"), el("button", { onclick: function () { act("toggle", { id: c.id, done: true }, "Done."); } }, "Done"));
     }),
     S.countdowns.length > 0 && el("h2", {}, "Counting down"), S.countdowns.length > 0 && el("div", { className: "downs" }, S.countdowns.map(function (e) {
       return el("button", { style: paint(e), onclick: function () { leave(); tab = "calendar"; view = "day"; go(e.on); editEvent(e); } }, el("b", {}, howLong(e.left)), named(e), el("span", {}, shortDay(e.on)));
@@ -422,7 +497,9 @@ function back() { if (tab === "home") return goHome(); editing = false; draw(); 
 function form(title, fields, save, remove) {
   editing = true;
   var controls = {};
-  var body = fields.map(function (f) {
+  function part(f, x) { return el("div", { className: "f-" + f.key }, x); }
+  var body = fields.map(function (f) { return part(f, control(f)); });
+  function control(f) {
     var id = "f-" + f.key, input;
     if (f.type === "days") {
       var bits = f.value.split("");
@@ -466,7 +543,7 @@ function form(title, fields, save, remove) {
       if (f.type === "number") controls[f.key].check = function () { return Number.isInteger(parseFloat(input.value) * 4); };
     }
     return [el("label", { htmlFor: id }, f.label), input];
-  });
+  }
   var sure = false;
   show(el("h1", {}, title), el("form", { className: "card", onsubmit: function (e) {
     e.preventDefault();
@@ -640,15 +717,16 @@ function weekView(start, today) {
   return [el("div", { style: { height: "8px" } })].concat(out);
 }
 function monthView(d, today) {
-  var box = el("div", { className: "mon" }, DAYS.map(function (n) { return el("div", { className: "h" }, n.slice(0, 1)); })), first = monthStart(d), i;
+  var most = desk() ? 4 : 2, box = el("div", { className: "mon" }, DAYS.map(function (n) { return el("div", { className: "h" }, desk() ? n : n.slice(0, 1)); })), first = monthStart(d), i;
   var weeks = isoDay(addDays(first, 35)).slice(0, 7) === cursor.slice(0, 7) ? 42 : 35;
   for (i = 0; i < weeks; i++) (function (iso) {
     var list = eventsOn(iso);
     box.append(el("button", { className: (iso === cursor ? "is " : "") + (iso === today ? "tod " : "") + (iso.slice(0, 7) !== cursor.slice(0, 7) ? "out" : ""), "aria-label": MONTHS[+iso.slice(5, 7) - 1] + " " + +iso.slice(8) + ", " + list.length + " events", onclick: function () { go(iso); } },
-      el("b", {}, String(+iso.slice(8))), list.slice(0, 2).map(function (e) { return el("s", { style: paint(e) }, named(e)); }), list.length > 2 && el("em", {}, "+" + (list.length - 2))));
+      el("b", {}, String(+iso.slice(8))), list.slice(0, most).map(function (e) { return el("s", { style: paint(e) }, named(e)); }), list.length > most && el("em", {}, "+" + (list.length - most) + (desk() ? " more" : ""))));
   })(isoDay(addDays(first, i)));
   var picked = eventsOn(cursor);
-  return [box, el("h2", {}, DAYS[d.getUTCDay()] + ", " + MONTHS[d.getUTCMonth()] + " " + d.getUTCDate())].concat(picked.length ? picked.map(row) : [el("div", { className: "free" }, "Nothing planned")]);
+  var below = [el("h2", {}, DAYS[d.getUTCDay()] + ", " + MONTHS[d.getUTCMonth()] + " " + d.getUTCDate())].concat(picked.length ? picked.map(row) : [el("div", { className: "free" }, "Nothing planned")]);
+  return [el("div", { className: "month" }, box, el("div", {}, below, desk() && el("button", { className: "main wide", onclick: openQuick }, "Add to this day")))];
 }
 /* Swipe sideways to move between days, weeks or months. */
 var swipe = null;
@@ -741,7 +819,7 @@ function drawChores() {
     return [el("h2", {}, title)].concat(some.length ? some.map(taskRow) : [el("p", { className: "sub" }, none)]);
   }
   show(top, el("div", { className: "seg", style: { "margin-top": 0 } }, [["today", "Today"], ["all", "All"]].map(function (x) { return el("button", { "aria-pressed": span === x[0], onclick: function () { span = x[0]; draw(); } }, x[1]); })),
-    part("Routines", "routine", span === "all" ? "No routines yet. Tap + to add one." : "No routines today."), part("Chores", "chore", span === "all" ? "No chores yet. Tap + to add one." : "No chores today."));
+    el("div", { className: "cols" }, el("div", {}, part("Routines", "routine", span === "all" ? "No routines yet. Tap + to add one." : "No routines today.")), el("div", {}, part("Chores", "chore", span === "all" ? "No chores yet. Tap + to add one." : "No chores today."))));
 }
 function taskRow(c) {
   var p = person(c.person), today = S.now.slice(0, 10), late = c.today && !c.done && c.due < today;
@@ -865,23 +943,47 @@ function editTask(c) {
   render();
 }
 /* ---- Recipes ---- */
-var hunt = "", group = "";
+var hunt = "", group = "", reading = 0, wanted = "";
+/* On a computer the list stays on the left while recipes open and change on the right. */
+function shelve(parts) {
+  var split = app.querySelector(".split");
+  if (!split) { split = el("div", { className: "split" }, el("div", { className: "shelf" }), el("div", { className: "pane" })); app.replaceChildren(split); split.firstChild.append.apply(split.firstChild, flat(recipeList())); }
+  else if (split.fill) split.fill();
+  split.lastChild.replaceChildren.apply(split.lastChild, parts);
+}
 function drawRecipes() {
+  if (!desk()) return show(recipeList());
+  if (wanted) { var same = S.recipes.filter(function (r) { return r.title === wanted; }); reading = same.length ? same[same.length - 1].id : 0; wanted = ""; }
+  if (S.recipes.some(function (r) { return r.id === reading; })) return openRecipe(reading);
+  reading = 0;
+  show(el("div", { style: { padding: "18vh 0", "text-align": "center" } }, el("div", { className: "huge" }, "🍲"), el("h1", {}, S.recipes.length ? "Pick a recipe" : "No recipes yet"), el("p", { className: "sub", style: { "margin-bottom": "16px" } }, "Or add a new one."), el("button", { className: "main", onclick: function () { editRecipe(); } }, "New recipe")));
+}
+function recipeList() {
   var list = el("div", { className: "hub" }), box = el("input", { type: "search", value: hunt, placeholder: "Search recipes", "aria-label": "Search recipes", oninput: function () { hunt = box.value; fill(); } });
   var groups = groupsOf(S.recipes), pick;
   if (groups.indexOf(group) < 0) group = "";
   pick = groups.length > 0 && el("select", { "aria-label": "Which recipes", style: { "margin-top": "8px" }, onchange: function () { group = pick.value; fill(); } }, [["", "All " + S.recipes.length + " recipes"]].concat(groups.map(function (g) { return [g, g + " (" + S.recipes.filter(function (r) { return r.category === g; }).length + ")"]; })).map(function (o) { return el("option", { value: o[0] }, o[1]); }));
   if (pick) pick.value = group;
+  var shown = [], had = JSON.stringify(S.recipes);
   function fill() {
-    var some = S.recipes.filter(function (r) { return (!group || r.category === group) && r.title.toLowerCase().indexOf(hunt.trim().toLowerCase()) >= 0; });
-    list.replaceChildren.apply(list, some.map(function (r) { return el("button", { onclick: function () { openRecipe(r.id); } }, el("span", { className: "emo" }, r.icon || "🍲"), r.title, el("span", { className: "sub" }, about(r))); }));
+    var some = shown = S.recipes.filter(function (r) { return (!group || r.category === group) && r.title.toLowerCase().indexOf(hunt.trim().toLowerCase()) >= 0; });
+    list.replaceChildren.apply(list, some.map(function (r) { return el("button", { "aria-current": desk() && r.id === reading, onclick: function () { if (!leaving()) return; dirty = false; openRecipe(r.id); } }, el("span", { className: "emo" }, r.icon || "🍲"), r.title, el("span", { className: "sub" }, about(r))); }));
     none.hidden = some.length > 0;
   }
   var none = el("p", { className: "sub" }, S.recipes.length ? "Nothing matches." : "No recipes yet. Tap + to add your first one.");
-  show(el("h1", {}, "Recipes"), S.recipes.length > 5 && box, pick, none, el("div", { style: { height: "12px" } }), list);
   fill();
+  var parts = [desk() ? el("div", { className: "row", style: { "margin-bottom": "12px" } }, el("h1", { className: "grow", style: { margin: 0 } }, "Recipes"), el("button", { className: "main", onclick: function () { if (!leaving()) return; reading = 0; editRecipe(); } }, "+ New")) : el("h1", {}, "Recipes"), S.recipes.length > 5 && box, pick, none, el("div", { style: { height: "12px" } }), list];
+  setTimeout(function () { var split = app.querySelector(".split"); if (split && list.isConnected) split.fill = refill; });
+  /* Recipes were added, changed or removed, or another one was opened. */
+  function refill() {
+    var key = JSON.stringify(S.recipes), at = list.scrollTop;
+    if (key !== had) { var typing = document.activeElement === box; split0().replaceChildren.apply(split0(), flat(recipeList())); var next = split0().querySelector(".hub"); next.scrollTop = at; if (typing) split0().querySelector("input").focus(); return; }
+    [].forEach.call(list.children, function (b, i) { b.setAttribute("aria-current", shown[i] && shown[i].id === reading); });
+  }
+  function split0() { return app.querySelector(".shelf"); }
+  return parts;
 }
-function openRecipe(id) { api("recipe", { id: id }).then(function (d) { showRecipe(d.recipe); }).catch(oops); }
+function openRecipe(id) { reading = id; api("recipe", { id: id }).then(function (d) { if (tab === "recipes" && reading !== id) return; showRecipe(d.recipe); }).catch(oops); }
 function showRecipe(r) {
   editing = true;
   var have = {}, items = lines(r.ingredients).filter(function (x) { return !isHead(x); }), add = el("button", { style: { "margin-top": "8px", width: "100%", background: "var(--page)" }, onclick: function () {
@@ -889,26 +991,25 @@ function showRecipe(r) {
   } });
   function label() { var n = items.filter(function (x, i) { return !have[i]; }).length; add.hidden = !n; add.textContent = "Add " + n + (n === 1 ? " item" : " items") + " to shopping"; }
   show(el("div", { className: "row", style: { margin: "4px 0 12px" } }, el("span", { className: "emo", style: { "font-size": "44px" } }, r.icon || "🍲"), el("div", { className: "grow" }, el("h1", { style: { margin: 0 } }, r.title), el("div", { className: "sub" }, about(r)))),
-    items.length > 0 && el("div", { className: "card" }, el("b", {}, "Ingredients"), el("p", { className: "sub" }, "Check off what you already have."), numbered(r.ingredients).map(function (line) {
+    el("div", { className: "read" }, items.length > 0 && el("div", { className: "card" }, el("b", {}, "Ingredients"), el("p", { className: "sub" }, "Check off what you already have."), numbered(r.ingredients).map(function (line) {
       var x = line.text, i = line.n - 1, t;
       if (line.head) return el("b", { style: { display: "block", "margin-top": "12px" } }, x.slice(0, -1));
       t = el("input", { type: "checkbox", onchange: function () { have[i] = t.checked; label(); } });
       return el("label", { className: "check", style: { margin: 0, "font-weight": 500, "font-size": "16px" } }, t, el("span", {}, x));
     }), add),
-    lines(r.steps).length > 0 && el("div", { className: "card" }, el("b", {}, "Steps"), numbered(r.steps).map(function (x) { return x.head ? el("b", { style: { display: "block", "margin-top": "16px" } }, x.text.slice(0, -1)) : el("div", { className: "row", style: { "align-items": "flex-start", "margin-top": "12px" } }, el("b", { className: "num" }, String(x.n)), el("span", { className: "grow" }, x.text)); })),
+    lines(r.steps).length > 0 && el("div", { className: "card" }, el("b", {}, "Steps"), numbered(r.steps).map(function (x) { return x.head ? el("b", { style: { display: "block", "margin-top": "16px" } }, x.text.slice(0, -1)) : el("div", { className: "row", style: { "align-items": "flex-start", "margin-top": "12px" } }, el("b", { className: "num" }, String(x.n)), el("span", { className: "grow" }, x.text)); }))),
     r.link && /^https?:/.test(r.link) && el("a", { className: "linkbtn", href: r.link, target: "_blank", rel: "noopener noreferrer" }, "Open the original recipe"), rateBox(r),
-    el("div", { className: "acts" }, el("button", { style: { background: "var(--card)" }, onclick: function () { editRecipe(r); } }, "Edit"), el("button", { className: "main", onclick: back }, "Done")));
+    el("div", { className: "acts" }, el("button", { style: { background: "var(--card)" }, onclick: function () { editRecipe(r); } }, "Edit"), !(desk() && tab === "recipes") && el("button", { className: "main", onclick: back }, "Done")));
   label();
 }
 function editRecipe(r) {
   r = r || {};
   form(r.id ? "Edit recipe" : "New recipe", [{ key: "title", label: "Name", value: r.title || "" }, { key: "icon", label: "Emoji (optional)", value: r.icon || "" },
-    { key: "category", label: "Group (optional), like Desserts or Crockpot", value: r.category || (r.id ? "" : group) }, { key: "dinner", label: "Good for dinner (can come up on the dinner wheel)", type: "check", value: r.dinner !== 0 },
+    { key: "category", label: "Group, like Desserts (optional)", value: r.category || (r.id ? "" : group) }, { key: "dinner", label: "Good for dinner (can come up on the dinner wheel)", type: "check", value: r.dinner !== 0 },
     { key: "minutes", label: "Minutes to make (optional)", type: "count", value: r.minutes || "" }, { key: "serves", label: "Serves (optional)", type: "count", value: r.serves || "" },
     { key: "ingredients", label: "Ingredients, one per line", type: "area", value: r.ingredients || "" }, { key: "steps", label: "Steps, one per line", type: "area", value: r.steps || "" },
-    { key: "link", label: "Link to the original (optional)", type: "url", value: r.link || "" }], saver("recipe", r.id), remover("recipe", r.id));
-  if (!r.id && !r.title) app.insertBefore(el("button", { className: "wide", style: { margin: "0 0 12px" }, onclick: recipeLink }, "Get it from a web page"), app.children[1]), app.insertBefore(el("button", { className: "wide", style: { margin: "0 0 12px" }, onclick: jump("bring") }, "Add many from a file"), app.children[2]);
-  ["ingredients", "steps"].forEach(function (k) { document.getElementById("f-" + k).style.minHeight = "170px"; });
+    { key: "link", label: "Link to the original (optional)", type: "url", value: r.link || "" }], function (v) { wanted = v.title.trim(); saver("recipe", r.id)(v); }, remover("recipe", r.id));
+  if (!r.id && !r.title) app.querySelector("h1").after(el("button", { className: "wide", style: { margin: "0 0 12px" }, onclick: recipeLink }, "Get it from a web page"), el("button", { className: "wide", style: { margin: "0 0 12px" }, onclick: pasteRecipe }, "Paste a whole recipe"), el("button", { className: "wide", style: { margin: "0 0 12px" }, onclick: jump("bring") }, "Add many from a file"));
 }
 function drawShop() {
   var box = el("input", { id: "item", placeholder: "Add an item", maxLength: 80, "aria-label": "Item" });
@@ -989,12 +1090,13 @@ function editPerson(p) {
   p = p || {};
   form(p.id ? "Edit person" : "New person", [{ key: "name", label: "Name", value: p.name || "" }, { key: "color", label: "Color", type: "color", value: p.color || "#0f8f8c" },
     { key: "kid", label: "Has chores and stars", type: "check", value: p.id ? p.kid : true },
-    { key: "pics", label: "Show chores as big pictures on the wall, for kids who can't read yet", type: "check", value: p.pics }, { key: "cheer", label: "Celebration emoji, up to three (kids)", value: p.cheer || "" }], saver("person", p.id), remover("person", p.id));
+    { key: "pics", label: "Show chores as big pictures, for kids who can't read yet", type: "check", value: p.pics }, { key: "cheer", label: "Celebration emoji, up to three (kids)", value: p.cheer || "" }], saver("person", p.id), remover("person", p.id));
   if (p.id) {
     var file = el("input", { type: "file", accept: "image/*", hidden: true, onchange: function () { if (file.files[0]) addPhoto(p, file.files[0]); } });
     app.append(el("h2", {}, "Picture"), file, el("div", { className: "row" }, face(p), el("button", { onclick: function () { file.click(); } }, p.photo ? "Change picture" : "Add a picture"),
       p.photo ? el("button", { onclick: function () { act("photo", { person: p.id, data: null }, "Picture removed."); } }, "Remove picture") : ""));
   }
+  if (p.id && p.kid) kidTablet(p);
   if (p.id && !p.kid && p.id !== S.me) app.append(el("h2", {}, "Sign-in"), el("p", { className: "sub" }, "Set a PIN for " + p.name + " if they need one or forgot theirs."), el("button", { style: { "margin-top": "8px" }, onclick: function () { choosePin(p); } }, p.hasPin ? "Set a new PIN" : "Set a PIN"));
   if (p.id) app.append(el("h2", {}, "Phone alerts"), el("p", { className: "sub" }, "Sends " + p.name + "'s phone a message when an event is added for them" + (p.kid ? "." : ", or a kid asks for a reward.")),
     el("button", { style: { "margin-top": "8px" }, onclick: function () { alertsFor(p); } }, p.topic ? "Set up a phone or turn off" : "Turn on"));
