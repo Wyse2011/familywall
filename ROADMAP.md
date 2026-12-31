@@ -3,7 +3,7 @@
 ## Done
 Task list per kid, up-for-grabs quests, daily random quests, first-to-claim, team quests, calendar colors, day, week and month views on phones, quick add, several people per event, end times and places, weather
 (hourly, 7-day, feels-like, wind, gusts, sunrise and sunset, warnings, snow, air quality, moon), light and dark, stars with
-custom values, add and take away, rewards with parent approval, star history, a profile and PIN for each parent, phone home page, confetti, named timers,
+custom values, add and take away, rewards with parent approval, star history, a profile and PIN for each parent, phone home page, routines and repeating chores, one-time bonus tasks, profile pictures, hourly weather for each day, confetti, named timers,
 shopping list, phone alerts for events, automatic backups, updates from GitHub, remote access guide.
 
 ## 1. Connections

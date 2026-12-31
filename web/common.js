@@ -13,11 +13,11 @@ function el(tag, props) {
     else if (key in node && key !== "list") node[key] = props[key];
     else node.setAttribute(key, props[key]);
   }
-  for (i = 2; i < arguments.length; i++) {
-    [].concat(arguments[i]).forEach(function (kid) {
-      if (kid !== null && kid !== undefined && kid !== false) node.append(kid);
-    });
+  function add(kid) {
+    if (Array.isArray(kid)) kid.forEach(add);
+    else if (kid !== null && kid !== undefined && kid !== false) node.append(kid);
   }
+  for (i = 2; i < arguments.length; i++) add(arguments[i]);
   return node;
 }
 
@@ -106,3 +106,30 @@ function isDark(s) {
 function applyTheme(s) { document.documentElement.className = isDark(s) ? "dark" : ""; }
 
 function oops(err) { toast(err.status ? err.message : "Can't reach the server. Trying again soon."); }
+
+/* A person's picture, or their initial when there isn't one. */
+function face(p) {
+  var n = el("i", { className: "face" + (p.photo ? " pic" : ""), style: { "--c": p.color } }, p.photo ? null : p.name.slice(0, 1).toUpperCase());
+  if (p.photo) n.style.backgroundImage = "url(/photo/" + p.id + "?v=" + p.photo + ")";
+  return n;
+}
+
+/* Routines and chores */
+var SLOTS = [["", "Any time"], ["morning", "Morning"], ["afternoon", "Afternoon"], ["evening", "Evening"]];
+function slotName(c) { return c.slot ? SLOTS.find(function (s) { return s[0] === c.slot; })[1] : ""; }
+function dayNames(mask) {
+  return mask === "1111111" ? "Every day" : mask === "0111110" ? "School days" : mask === "1000001" ? "Weekends"
+    : DAYS.filter(function (d, i) { return mask[i] === "1"; }).map(function (d) { return d.slice(0, 3); }).join(", ");
+}
+function repeats(c) {
+  var day = c.start ? +c.start.slice(8) : 0, end = day % 10 === 1 && day !== 11 ? "st" : day % 10 === 2 && day !== 12 ? "nd" : day % 10 === 3 && day !== 13 ? "rd" : "th";
+  if (c.repeat === "once") return "One time";
+  if (c.repeat === "monthly") return (c.every === 12 ? "Every year in " + MONTHS[+c.start.slice(5, 7) - 1] : c.every > 1 ? "Every " + c.every + " months" : "Monthly") + " on the " + day + end;
+  return c.every > 1 ? "Every " + c.every + " weeks on " + dayNames(c.days) : dayNames(c.days);
+}
+function shortDay(iso) { var d = parseDay(iso); return DAYS[d.getUTCDay()].slice(0, 3) + ", " + MONTHS[d.getUTCMonth()].slice(0, 3) + " " + d.getUTCDate(); }
+/* Routines first, in the order of the day. */
+function inOrder(list) {
+  function rank(c) { return (c.kind === "routine" ? 0 : 10) + ["morning", "", "afternoon", "evening"].indexOf(c.slot || ""); }
+  return list.slice().sort(function (a, b) { return rank(a) - rank(b) || a.id - b.id; });
+}

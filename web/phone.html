@@ -37,6 +37,24 @@ input[type=color]{padding:4px}input[type=checkbox]{width:24px;min-height:24px;fl
 #tabs [aria-current=page] .ic{box-shadow:0 0 0 2px var(--page),0 0 0 5px var(--ink)}
 #tabs em{position:absolute;top:-2px;right:0;min-width:20px;height:20px;border-radius:10px;padding:0 5px;background:var(--red);color:var(--card);font-style:normal;font-size:12px;line-height:20px;text-align:center}
 .face{width:48px;height:48px;border-radius:50%;background:var(--c);color:#fff;font-style:normal;font-size:21px;font-weight:800;display:grid;place-items:center;flex:none}
+.face.pic{background-size:cover;background-position:center;box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--c)}
+.folks{display:flex;gap:0;overflow-x:auto;margin:0 -4px 14px;padding:4px 0;scrollbar-width:none}.folks::-webkit-scrollbar{display:none}
+.folks button{flex:1 0 58px;min-width:0;max-width:84px;padding:6px 1px;background:none;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:12px}
+.folks button span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--soft)}
+.folks .face,.folks .ic{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
+.folks svg,.kinds svg{width:26px;height:26px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.folks button[aria-pressed=true]>:first-child{box-shadow:0 0 0 3px var(--card),0 0 0 6px var(--ink)}.folks button[aria-pressed=true] span:last-child{color:var(--ink)}
+.kinds{margin-bottom:10px}.kinds button{flex:0 0 92px;max-width:none}
+.task{display:flex;align-items:center;background:var(--solid);border-radius:22px;margin-bottom:8px;padding-right:12px}
+.task .body{flex:1;min-width:0;background:none;display:flex;align-items:center;gap:11px;padding:9px 8px 9px 10px;text-align:left}
+.task .emo{width:44px;height:44px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:23px;flex:none}
+.task b{display:block;overflow-wrap:anywhere}.task .grow{flex:1;min-width:0}.task .sub{display:block;font-weight:600;font-size:13px}.task .late{color:var(--red)}
+.task .face{width:30px;height:30px;font-size:14px}
+.task .check{width:44px;height:44px;min-height:44px;border-radius:50%;padding:0;flex:none;border:2px solid var(--c);background:var(--card);display:grid;place-items:center;font-size:20px}
+.task .check[aria-pressed=true]{background:var(--c);color:#fff}.fin b{text-decoration:line-through;color:var(--soft)}
+.card .seg{background:var(--page)}.card .seg button{padding:0 4px;font-size:14px;background:none}.card .seg button[aria-pressed=true]{background:var(--ink)}
+.emobtn{width:50px;padding:0;font-size:24px;background:var(--page);flex:none}
+.emos{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:10px 0}.emos button{padding:0;font-size:24px;background:var(--page)}.emos button[aria-pressed=true]{outline:3px solid var(--ink)}
 .whos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 14px}
 .whos button{background:var(--page);border:3px solid transparent;border-radius:16px;padding:16px 6px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:17px}
 .whos button[aria-pressed=true]{border-color:var(--ink)}.whos .face{width:64px;height:64px;font-size:28px}
@@ -100,7 +118,7 @@ a{color:inherit}.linkbtn{display:inline-flex;align-items:center;min-height:44px;
 .hub svg{width:28px;height:28px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .hub em{position:absolute;top:10px;left:calc(50% + 14px);min-width:22px;height:22px;border-radius:11px;padding:0 6px;background:var(--red);color:var(--card);font-style:normal;font-size:13px;line-height:22px;text-align:center}
 .soon{display:flex;align-items:center;gap:10px;background:var(--solid);border-radius:14px;padding:11px 14px}
-.soon .faces{display:flex;margin-left:auto;flex:none}.faces i{width:28px;height:28px;border-radius:50%;background:var(--c);color:#fff;font-style:normal;font-size:13px;font-weight:700;display:grid;place-items:center;margin-left:-6px;border:2px solid var(--card)}
+.soon .faces{display:flex;margin-left:auto;flex:none}.faces .face{width:28px;height:28px;border-radius:50%;background:var(--c);color:#fff;font-style:normal;font-size:13px;font-weight:700;display:grid;place-items:center;margin-left:-6px;border:2px solid var(--card)}
 /* Stop Chrome's swipe-to-go-back from leaving the page when swiping between days. */
 html,body{overscroll-behavior-x:none}
 </style>
@@ -168,7 +186,7 @@ function draw() {
     if (t[0] === tab) b.setAttribute("aria-current", "page");
     return b;
   }));
-  ({ home: drawHome, calendar: drawCalendar, stars: drawStars, chores: drawChores, shop: drawShop, quests: drawQuests, rewards: drawRewards, family: drawFamily, settings: drawSettings, me: drawMe })[tab]();
+  ({ home: drawHome, calendar: drawCalendar, stars: drawStars, chores: drawChores, shop: drawShop, rewards: drawRewards, family: drawFamily, settings: drawSettings, me: drawMe })[tab]();
 }
 /* ---- Home ---- */
 /* The phone's own back button closes a form first, then returns to Home. */
@@ -189,6 +207,7 @@ window.addEventListener("popstate", function () {
   closeQuick(); setHome();
 });
 var ICONS = {
+  routine: "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M5 5l1.7 1.7M17.3 17.3L19 19M5 19l1.7-1.7M17.3 6.7L19 5",
   home: "M4 11l8-7 8 7v9h-5v-6H9v6H4z",
   calendar: "M4 6h16v14H4zM4 10h16M8 3v4M16 3v4", chores: "M4 6l2 2 3-4M4 16l2 2 3-4M13 7h7M13 17h7", rewards: "M4 11h16v9H4zM3 7h18v4H3zM12 7v13M12 7C8 7 7 3 9.5 3S12 7 12 7s0-4 2.5-4S16 7 12 7",
   shop: "M3 4h3l2 11h10l2-8H7M10 20h.01M17 20h.01", stars: "M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.2l-5.6 3 1.1-6.2L3 9.6l6.2-.9z", quests: "M8 12V6a1.5 1.5 0 0 1 3 0v5M11 11V4.5a1.5 1.5 0 0 1 3 0V11M14 11V6a1.5 1.5 0 0 1 3 0v8a6 6 0 0 1-6 7c-3 0-4-2-7-6.5 1-1.5 2.5-1 4 .5",
@@ -199,13 +218,13 @@ function icon(name, color) {
   line.setAttribute("d", ICONS[name]); s.appendChild(line);
   return s;
 }
-var TONES = { home: ["#dde3ec", "#43506a"], calendar: ["#ffd9d2", "#a63a26"], chores: ["#cfeedd", "#1d6b43"], rewards: ["#ffe9b0", "#7d5600"], shop: ["#d3e5fb", "#1f5596"],
+var TONES = { routine: ["#ffe9b0", "#7d5600"], home: ["#dde3ec", "#43506a"], calendar: ["#ffd9d2", "#a63a26"], chores: ["#cfeedd", "#1d6b43"], rewards: ["#ffe9b0", "#7d5600"], shop: ["#d3e5fb", "#1f5596"],
   stars: ["#fff0b8", "#7d5600"], quests: ["#e4daf8", "#5b3fa6"], past: ["#d2eef0", "#17646b"], family: ["#fbd8e6", "#9a2f60"], settings: ["#dde3ec", "#43506a"] };
 function badge(name) { return el("span", { className: "ic", style: { background: TONES[name][0] } }, icon(name, TONES[name][1])); }
 function soon(e) {
   return el("button", { className: "ev soon", style: paint(e), onclick: function () { leave(); tab = "calendar"; view = "day"; cursor = e.on; draw(); editEvent(e); } },
     el("span", {}, e.title, el("span", { className: "t" }, times(e) + (e.place ? " · " + e.place : ""))),
-    el("span", { className: "faces" }, e.people.map(function (id) { var p = person(id); return p && el("i", { style: { "--c": p.color }, title: p.name }, p.name.slice(0, 1).toUpperCase()); })));
+    el("span", { className: "faces" }, e.people.map(function (id) { var p = person(id); return p && face(p); })));
 }
 function drawHome() {
   var today = S.now.slice(0, 10), next = isoDay(addDays(parseDay(today), 1)), t = parseDay(today);
@@ -219,14 +238,13 @@ function drawHome() {
     } }, S.family)), el("span", {}, S.weather ? Math.round(S.weather.now.temp) + "°" : ""),
       el("button", { "aria-label": "Your profile, " + person(S.me).name, onclick: function () { openTab("me"); } }, face(person(S.me)))),
     el("div", { className: "hub" },
-      tile("calendar", "Calendar"), tile("chores", "Chores"), tile("rewards", "Rewards"),
-      tile("shop", "Shopping", need), tile("stars", "Stars", S.requests.length), tile("quests", "Up for grabs"),
+      tile("calendar", "Calendar"), tile("chores", "Chores", 0, function () { folk = 0; openTab("chores"); }), tile("rewards", "Rewards"),
+      tile("shop", "Shopping", need), tile("stars", "Stars", S.requests.length), tile("quests", "Up for grabs", 0, function () { folk = -1; openTab("chores"); }),
       tile("past", "Star history", 0, function () { leave(); starHistory(); }), tile("family", "Family"), tile("settings", "Settings")),
     el("h2", {}, DAYS[t.getUTCDay()] + ", " + MONTHS[t.getUTCMonth()] + " " + t.getUTCDate()), on(today).length ? on(today).map(soon) : el("p", { className: "sub" }, "Nothing planned today."),
     on(next).length > 0 && el("h2", {}, "Tomorrow"), on(next).map(soon));
 }
 /* ---- Signing in ---- */
-function face(p) { return el("i", { className: "face", style: { "--c": p.color } }, p.name.slice(0, 1).toUpperCase()); }
 function pinBox(id) { return el("input", { type: "password", inputMode: "numeric", id: id, autocomplete: "off", maxLength: 8 }); }
 function signedIn(r) { keepToken(r.token); editing = false; tab = "home"; seen = ""; return refresh(); }
 function drawPin() {
@@ -499,35 +517,28 @@ function editEvent(e) {
 /* ---- Quick add ---- */
 var draft;
 function openQuick(kind) {
-  draft = { kind: kind || (tab === "shop" ? "shop" : tab === "chores" ? "chore" : "event"), title: "", people: only ? [only] : [], day: cursor, start: "", finish: "" };
+  draft = { kind: kind || (tab === "shop" ? "shop" : "event"), title: "", people: only ? [only] : [], day: cursor, start: "", finish: "" };
   editing = true; quick.hidden = false; drawQuick();
 }
 function closeQuick() { quick.hidden = true; quick.replaceChildren(); editing = false; }
 function drawQuick() {
-  var kinds = [["event", "Event"], ["shop", "Shopping"]].concat(kids().length ? [["chore", "Chore"]] : []), k = draft.kind;
+  var kinds = [["event", "Event"], ["shop", "Shopping"]].concat([["chore", "Task"]]), k = draft.kind;
   function bind(key, type, label) {
     var input = el("input", { id: "q-" + key, type: type, value: draft[key], oninput: function () { draft[key] = input.value; } });
     return el("div", {}, el("label", { htmlFor: "q-" + key }, label), input);
   }
-  var title = el("input", { className: "big", id: "q-title", value: draft.title, maxLength: 80, "aria-label": "Title", placeholder: k === "shop" ? "What do you need?" : k === "chore" ? "What's the chore?" : "What's happening?", oninput: function () { draft.title = title.value; } });
-  var who, worth;
-  if (k === "chore") {
-    who = el("select", { id: "q-who" }, kids().map(function (p) { return el("option", { value: String(p.id) }, p.name); }));
-    worth = el("select", { id: "q-worth" }, [1, 2, 3, 4, 6, 8].map(function (n) { return el("option", { value: String(n) }, stars(n) + (n > 4 ? " stars" : " star")); }));
-    worth.value = "2";
-  }
+  var title = el("input", { className: "big", id: "q-title", value: draft.title, maxLength: 80, "aria-label": "Title", placeholder: k === "shop" ? "What do you need?" : "What's happening?", oninput: function () { draft.title = title.value; } });
   quick.replaceChildren(el("form", { onsubmit: function (e) {
     e.preventDefault();
     if (!draft.title.trim()) { title.focus(); return toast("Give it a name first."); }
-    var send = k === "shop" ? api("shop_add", { title: draft.title }) : k === "chore" ? api("save", { kind: "chore", title: draft.title, person: +who.value, stars: +worth.value, days: "1111111" })
-      : api("save", { kind: "event", title: draft.title, people: draft.people, day: draft.day, start: draft.start, finish: draft.finish });
+    var send = k === "shop" ? api("shop_add", { title: draft.title }) : api("save", { kind: "event", title: draft.title, people: draft.people, day: draft.day, start: draft.start, finish: draft.finish });
     send.then(function () {
       closeQuick();
       if (k === "event") { leave(); tab = "calendar"; if (draft.day) cursor = draft.day; }
       seen = ""; return refresh();
-    }).then(function () { toast(k === "shop" ? "Added to shopping." : k === "chore" ? "Chore added for every day." : "Added to the calendar."); }).catch(function (err) { if (err.status === 401) { closeQuick(); seen = ""; refresh().catch(oops); } oops(err); });
+    }).then(function () { toast(k === "shop" ? "Added to shopping." : "Added to the calendar."); }).catch(function (err) { if (err.status === 401) { closeQuick(); seen = ""; refresh().catch(oops); } oops(err); });
   } },
-    el("div", { className: "seg", style: { "margin-top": 0 } }, kinds.map(function (x) { return el("button", { type: "button", "aria-pressed": x[0] === k, onclick: function () { draft.kind = x[0]; drawQuick(); } }, x[1]); })),
+    el("div", { className: "seg", style: { "margin-top": 0 } }, kinds.map(function (x) { return el("button", { type: "button", "aria-pressed": x[0] === k, onclick: function () { if (x[0] === "chore") { var t = draft.title; closeQuick(); return editTask({ title: t }); } draft.kind = x[0]; drawQuick(); } }, x[1]); })),
     title,
     k === "event" && [whoPicker(draft.people), bind("day", "date", "Date"), el("div", { className: "two" }, bind("start", "time", "Starts"), bind("finish", "time", "Ends")), el("p", { className: "sub", style: { "margin-top": "6px" } }, "No time means all day. No people means everyone.")],
     k === "chore" && el("div", { className: "two" }, el("div", {}, el("label", { htmlFor: "q-who" }, "Who"), who), el("div", {}, el("label", { htmlFor: "q-worth" }, "Worth"), worth)),
@@ -536,25 +547,119 @@ function drawQuick() {
       el("button", { type: "submit", className: "main" }, "Add"))));
   title.focus();
 }
-fab.onclick = function () { openQuick(); };
+fab.onclick = function () { if (tab === "chores") editTask(); else openQuick(); };
 quick.onclick = function (e) { if (e.target === quick) closeQuick(); };
 document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !quick.hidden) closeQuick(); });
 
+/* ---- Routines, chores and up for grabs ---- */
+var folk = 0, span = "today";  // folk: 0 is everyone, -1 is up for grabs, otherwise a person
 function drawChores() {
-  show(el("h1", {}, "Chores"), kids().length ? el("button", { className: "main", onclick: function () { editChore(); } }, "Add a chore") : el("p", {}, "Add your kids under Family first."),
-    [].concat.apply([], kids().map(function (p) {
-      return [el("h2", {}, p.name)].concat(S.chores.filter(function (c) { return c.person === p.id; }).map(function (c) {
-        var days = c.days === "1111111" ? "Every day" : DAYS.filter(function (d, i) { return c.days[i] === "1"; }).map(function (d) { return d.slice(0, 3); }).join(", ");
-        return el("button", { className: "item row", style: { "--c": p.color }, onclick: function () { editChore(c); } }, el("span", { className: "grow" }, c.title, el("div", { className: "sub" }, days)), stars(c.quarters), starRow(c.quarters));
-      }));
-    })));
+  if (folk > 0 && !person(folk)) folk = 0;
+  function pick(id, pic, name) { return el("button", { "aria-pressed": folk === id, onclick: function () { folk = id; draw(); } }, pic, el("span", {}, name)); }
+  var top = [el("h1", {}, folk < 0 ? "Up for grabs" : "Chores"), el("div", { className: "folks" }, pick(0, badge("family"), "Everyone"), S.people.map(function (p) { return pick(p.id, face(p), p.name); }), pick(-1, badge("quests"), "Grabs"))];
+  if (folk < 0) return show(top, grabsList());
+  var list = inOrder(S.chores.filter(function (c) { return (!folk || c.person === folk) && (span === "all" || c.today) && person(c.person); }));
+  function part(title, kind, none) {
+    var some = list.filter(function (c) { return (c.kind === "routine") === (kind === "routine"); });
+    return [el("h2", {}, title)].concat(some.length ? some.map(taskRow) : [el("p", { className: "sub" }, none)]);
+  }
+  show(top, el("div", { className: "seg", style: { "margin-top": 0 } }, [["today", "Today"], ["all", "All"]].map(function (x) { return el("button", { "aria-pressed": span === x[0], onclick: function () { span = x[0]; draw(); } }, x[1]); })),
+    part("Routines", "routine", span === "all" ? "No routines yet. Tap + to add one." : "No routines today."), part("Chores", "chore", span === "all" ? "No chores yet. Tap + to add one." : "No chores today."));
 }
-function editChore(c) {
+function taskRow(c) {
+  var p = person(c.person), today = S.now.slice(0, 10), late = c.today && !c.done && c.due < today;
+  var when = late ? "Was due " + shortDay(c.due) : [slotName(c), repeats(c)].filter(Boolean).join(" · ") + (!c.today && c.kind !== "routine" && c.next ? " · next " + shortDay(c.next) : "");
+  return el("div", { className: "task" + (c.done && c.today ? " fin" : ""), style: paint({ people: [p.id] }) },
+    el("button", { className: "body", onclick: function () { editTask(c); } }, el("span", { className: "emo" }, c.icon || "⭐"),
+      el("span", { className: "grow" }, el("b", {}, c.title), el("span", { className: "sub" + (late ? " late" : "") }, when), p.kid && c.quarters ? el("span", { className: "sub" }, stars(c.quarters) + (c.quarters <= 4 ? " star" : " stars")) : null), !folk && face(p)),
+    c.today && el("button", { className: "check", "aria-label": (c.done ? "Uncheck " : "Check off ") + c.title, "aria-pressed": c.done, onclick: function () { act("toggle", { id: c.id, done: !c.done }); } }, c.done ? "✓" : ""));
+}
+function grabsList() {
+  function group(title, kind, note) {
+    var some = S.allQuests.filter(function (q) { return q.kind === kind; });
+    return [el("h2", {}, title), el("p", { className: "sub", style: { "margin-bottom": "8px" } }, note)].concat(some.map(function (q) {
+      var live = S.quests.find(function (x) { return x.id === q.id; }), w = live && live.who[0], by = w && (person(w.person) || {}).name;
+      return el("button", { className: "item row", onclick: function () { editTask({ grabs: true, id: q.id, title: q.title, quarters: q.quarters, when: q.kind, team: !!q.team }); } },
+        el("span", { className: "grow" }, q.title, el("div", { className: "sub" }, w ? (w.done ? "Done by " + (q.team ? "everyone" : by) : by + " is on it") : q.team ? "Team: every kid earns the stars" : live ? "Up for grabs today" : "Not drawn today")), stars(q.quarters), starRow(q.quarters));
+    }));
+  }
+  return [].concat(group("One time", "once", "Stays up until someone does it."), group("Every day", "always", "Comes back every morning."),
+    group("Random", "random", S.randomCount + " picked from these each day."), el("button", { style: { "margin-top": "8px" }, onclick: function () {
+      form("Random tasks", [{ key: "randomCount", label: "How many to pick each day (starts tomorrow)", value: S.randomCount, options: [0, 1, 2, 3, 4, 5, 6].map(function (n) { return [n, String(n)]; }) }], function (v) { act("options", { randomCount: v.randomCount || 0 }, "Saved."); });
+    } }, "Change how many"));
+}
+var EMOJI = "🪥 🛏️ 🚿 👕 🎒 📚 ✏️ 🎹 ⚽ 🧸 🧹 🧺 🧼 🗑️ 🍽️ 🥣 🍎 🛒 🏠 🚗 🪴 🌻 🐶 🐱 🐴 🐄 🐔 🦎 💪 ✨ 💊 💧 ❄️ 🪵 😴 ⭐".split(" ");
+/* One form for routines, chores and up for grabs tasks. */
+function editTask(c) {
   c = c || {};
-  form(c.id ? "Edit chore" : "New chore", [{ key: "title", label: "Chore", value: c.title || "" },
-    { key: "person", label: "Who", value: c.person || kids()[0].id, options: kids().map(function (p) { return [p.id, p.name]; }) },
-    { key: "stars", label: "Stars (0.25, 0.5, 1, 2…)", type: "number", value: c.quarters ? c.quarters / 4 : "0.5" },
-    { key: "days", label: "Days", type: "days", value: c.days || "1111111" }], saver("chore", c.id), remover("chore", c.id));
+  var d = { type: c.grabs || (!c.id && folk < 0 && tab === "chores") ? "grabs" : c.kind || "routine", title: c.title || "", icon: c.icon || "", notes: c.notes || "",
+    people: c.person ? [c.person] : tab === "chores" && folk > 0 ? [folk] : [], slot: c.slot || "", every: c.every || 1, start: c.start || S.now.slice(0, 10),
+    each: !c.id || c.days === "1111111", days: c.days || "0111110", repeat: c.repeat || "weekly", stars: String(c.quarters != null ? c.quarters / 4 : .5), when: c.when || "once", team: !!c.team };
+  if (d.type === "chore" && !c.id) d.each = false;
+  var icons = false, sure = false, y = null;
+  editing = true;
+  function seg(key, options) { return el("div", { className: "seg", style: { "margin-top": "4px" } }, options.map(function (o) { return el("button", { type: "button", "aria-pressed": d[key] === o[0], onclick: function () { d[key] = o[0]; again(); } }, o[1]); })); }
+  function box(key, label, tag, more) {
+    var n = el(tag || "input", Object.assign({ id: "t-" + key, value: d[key], oninput: function () { d[key] = n.value; } }, more));
+    return [el("label", { htmlFor: "t-" + key }, label), n];
+  }
+  function every(unit, counts) {
+    var n = el("select", { id: "t-every", onchange: function () { d.every = +n.value; } }, counts.map(function (x) { return el("option", { value: String(x) }, x === 1 ? "Every " + unit : x === 12 ? "Once a year" : "Every " + x + " " + unit + "s"); }));
+    if (counts.indexOf(d.every) < 0) d.every = 1;
+    n.value = String(d.every);
+    return el("div", {}, el("label", { htmlFor: "t-every" }, "How often"), n);
+  }
+  function dayPicker() {
+    return el("div", { className: "days", style: { "margin-top": "8px" } }, DAYS.map(function (name, i) {
+      return el("button", { type: "button", "aria-label": name, "aria-pressed": d.days[i] === "1", onclick: function () { d.days = d.days.slice(0, i) + (d.days[i] === "1" ? "0" : "1") + d.days.slice(i + 1); again(); } }, name.slice(0, 2));
+    }));
+  }
+  function again() { y = window.scrollY; render(); }
+  function save(e) {
+    e.preventDefault();
+    var q = parseFloat(d.stars) * 4, kid = d.type === "grabs" || d.people.some(function (id) { return person(id).kid; });
+    if (!d.title.trim()) return toast("Give it a name first.");
+    if (d.type !== "grabs" && !d.people.length) return toast("Pick who it's for.");
+    if (kid && !(Number.isInteger(q) && q >= (d.type === "grabs" ? 1 : 0))) return toast("Use quarter stars, like 0.25, 0.5 or 1.75.");
+    var v = d.type === "grabs" ? { kind: "quest", title: d.title, stars: q, when: d.when, team: d.team }
+      : { kind: "chore", type: d.type, title: d.title, icon: d.icon, notes: d.notes, people: d.people, slot: d.slot, stars: kid ? q : 0, start: d.start, every: d.every,
+        repeat: d.type === "routine" ? "weekly" : d.repeat, days: d.type === "routine" && d.each ? "1111111" : d.days };
+    if (c.id) v.id = c.id;
+    api("save", v).then(function () {
+      if (tab !== "chores") { leave(); tab = "chores"; }
+      folk = d.type === "grabs" ? -1 : folk > 0 && d.people.indexOf(folk) >= 0 ? folk : d.people.length === 1 ? d.people[0] : 0;
+      if (!c.id && d.type === "chore" && d.start > S.now.slice(0, 10)) span = "all";
+      editing = false; seen = ""; return refresh();
+    }).then(function () { toast(c.id ? "Saved." : d.type !== "grabs" && d.people.length > 1 ? "Added for " + d.people.length + " people." : "Added."); }).catch(oops);
+  }
+  function render() {
+    var all = d.people.length === S.people.length, grabs = d.type === "grabs";
+    var kinds = c.grabs ? [] : [["routine", "Routine", "routine"], ["chore", "Chore", "chores"]].concat(c.id ? [] : [["grabs", "Up for grabs", "quests"]]);
+    var title = el("input", { id: "t-title", className: "grow", value: d.title, maxLength: 80, placeholder: "What needs doing?", "aria-label": "Title", oninput: function () { d.title = title.value; } });
+    var own = icons && el("input", { value: d.icon, maxLength: 16, "aria-label": "Your own emoji", placeholder: "Or type any emoji", oninput: function () { d.icon = own.value.trim(); } });
+    show(el("h1", {}, c.id ? "Edit" : "Add a task"), el("form", { className: "card", onsubmit: save },
+      kinds.length > 0 && el("div", { className: "folks kinds" }, kinds.map(function (k) { return el("button", { type: "button", "aria-pressed": d.type === k[0], onclick: function () { d.type = k[0]; if (k[0] === "chore" && !c.id && d.days === "0111110") d.days = "0000000"; again(); } }, badge(k[2]), el("span", {}, k[1])); })),
+      el("div", { className: "row" }, title, !grabs && el("button", { type: "button", className: "emobtn", "aria-label": "Pick an emoji", "aria-expanded": icons, onclick: function () { icons = !icons; again(); } }, d.icon || "🙂")),
+      icons && !grabs && [el("div", { className: "emos" }, EMOJI.map(function (x) { return el("button", { type: "button", "aria-pressed": d.icon === x, onclick: function () { d.icon = x; icons = false; again(); } }, x); })), own],
+      !grabs && [el("label", {}, "Who"), el("div", { className: "folks" }, el("button", { type: "button", "aria-pressed": all, onclick: function () { d.people = all ? [] : S.people.map(function (p) { return p.id; }); again(); } }, badge("family"), el("span", {}, "Family")),
+        S.people.map(function (p) { var at = d.people.indexOf(p.id); return el("button", { type: "button", "aria-pressed": at >= 0, onclick: function () { if (at >= 0) d.people.splice(at, 1); else d.people.push(p.id); again(); } }, face(p), el("span", {}, p.name)); })),
+        d.people.length > 1 && el("p", { className: "sub" }, "Each person gets their own copy to check off.")],
+      d.type === "routine" && [el("label", {}, "Which days"), seg("each", [[true, "Every day"], [false, "Select days"]]),
+        !d.each && [dayPicker(), el("div", { className: "acts", style: { "margin-top": "8px" } }, [["0111110", "School days"], ["1000001", "Weekends"]].map(function (x) { return el("button", { type: "button", onclick: function () { d.days = x[0]; again(); } }, x[1]); }))]],
+      d.type === "chore" && [el("label", {}, "Repeats"), seg("repeat", [["once", "One time"], ["weekly", "Weekly"], ["monthly", "Monthly"]]),
+        d.repeat === "weekly" && [dayPicker(), el("p", { className: "sub", style: { "margin-top": "6px" } }, "Pick one day for once a week, two days for twice a week.")],
+        el("div", { className: d.repeat === "once" ? "" : "two" }, d.repeat === "weekly" ? every("week", [1, 2, 3, 4]) : d.repeat === "monthly" ? every("month", [1, 2, 3, 6, 12]) : null, el("div", {}, box("start", d.repeat === "once" ? "Date" : "Starting", "input", { type: "date" }))),
+        el("p", { className: "sub", style: { "margin-top": "6px" } }, "If it's missed, it stays on the list until " + (d.repeat === "once" ? "it's done." : "its next turn."))],
+      !grabs && [el("label", {}, "Time of day"), seg("slot", SLOTS)],
+      grabs && [el("label", {}, "When"), seg("when", [["once", "One time"], ["always", "Every day"], ["random", "Random"]])],
+      (grabs || !d.people.length || d.people.some(function (id) { return person(id).kid; })) && box("stars", grabs ? "Bonus stars (0.25, 0.5, 1, 2…)" : "Stars for kids (0.25, 0.5, 1, 2…)", "input", { type: "number", step: "0.25", min: "0", inputMode: "decimal" }),
+      grabs && el("label", { className: "check" }, el("input", { type: "checkbox", checked: d.team, onchange: function (e) { d.team = e.target.checked; } }), "Team task: every kid earns the stars"),
+      !grabs && box("notes", "Notes (optional)", "textarea", { maxLength: 300 }),
+      el("div", { className: "acts" }, el("button", { type: "button", onclick: back }, "Cancel"), el("button", { type: "submit", className: "main" }, c.id ? "Save" : "Add"))),
+      c.id && el("button", { className: "bad", onclick: function (e) { if (sure) return act("delete", { kind: c.grabs ? "quest" : "chore", id: c.id }, "Removed."); sure = true; e.target.textContent = "Tap again to remove"; } }, "Remove"));
+    if (y !== null) window.scrollTo(0, y);
+  }
+  render();
 }
 function drawShop() {
   var box = el("input", { id: "item", placeholder: "Add an item", maxLength: 80, "aria-label": "Item" });
@@ -566,25 +671,6 @@ function drawShop() {
         !i.done && el("a", { className: "linkbtn", href: "https://www.walmart.com/search?q=" + encodeURIComponent(i.title), target: "_blank", rel: "noopener" }, "Find at Walmart"));
     }), !S.shopping.length && el("p", {}, "Nothing on the list."),
     S.shopping.some(function (i) { return i.done; }) && el("button", { onclick: function () { act("shop_clear", {}, "Cleared."); } }, "Clear checked items"));
-}
-function drawQuests() {
-  function group(kind) {
-    return S.allQuests.filter(function (q) { return q.kind === kind; }).map(function (q) {
-      return el("button", { className: "item row", onclick: function () { editQuest(q); } }, el("span", { className: "grow" }, q.title, q.team ? el("div", { className: "sub" }, "Team quest: every kid earns the stars") : null), stars(q.quarters), starRow(q.quarters));
-    });
-  }
-  show(el("h1", {}, "Up for grabs"), el("button", { className: "main", onclick: function () { editQuest(); } }, "Add a quest"),
-    el("h2", {}, "Every day"), group("always"), el("h2", {}, "Random pool"),
-    el("p", { className: "sub" }, S.randomCount + " picked each day at random."),
-    el("button", { style: { margin: "8px 0" }, onclick: function () {
-      form("Random quests", [{ key: "randomCount", label: "How many to pick each day (starts tomorrow)", value: S.randomCount, options: [0, 1, 2, 3, 4, 5, 6].map(function (n) { return [n, String(n)]; }) }], function (v) { act("options", { randomCount: v.randomCount || 0 }, "Saved."); });
-    } }, "Change how many"), group("random"));
-}
-function editQuest(q) {
-  q = q || {};
-  form(q.id ? "Edit quest" : "New quest", [{ key: "title", label: "Quest", value: q.title || "" }, { key: "stars", label: "Stars (0.25, 0.5, 1, 2…)", type: "number", value: q.quarters ? q.quarters / 4 : "0.5" },
-    { key: "when", label: "When does it show up?", text: true, value: q.kind || "random", options: [["random", "Random: in the daily draw"], ["always", "Every day"]] },
-    { key: "team", label: "Team quest: every kid earns the stars", type: "check", value: q.team }], saver("quest", q.id), remover("quest", q.id));
 }
 function drawSettings() {
   var place = S.weather && S.weather.place;
@@ -620,6 +706,18 @@ function drawFamily() {
   show(el("h1", {}, "Family"), el("button", { className: "main", onclick: function () { editPerson(); } }, "Add a person"), S.people.length > 0 && el("button", { style: { "margin-left": "10px" }, onclick: function () { editNames([]); } }, "Change names"), el("div", { style: { height: "14px" } }),
     S.people.map(function (p) { return el("button", { className: "item", style: { "--c": p.color }, onclick: function () { editPerson(p); } }, p.name, el("div", { className: "sub" }, (p.kid ? "Kid, with chores and stars" : !p.hasPin ? "Parent · no PIN of their own yet" : "Parent" + (p.seen ? " · last signed in " + SHORT[+p.seen.slice(5, 7) - 1] + " " + +p.seen.slice(8, 10) + ", " + clock(p.seen.slice(11, 16)) : "")) + (p.topic ? " · phone alerts on" : ""))); }));
 }
+/* Shrinks the picture on the phone first. Redrawing it also drops hidden details like where it was taken. */
+function addPhoto(p, file) {
+  var img = new Image(), url = URL.createObjectURL(file);
+  img.onerror = function () { URL.revokeObjectURL(url); toast("That picture couldn't be opened."); };
+  img.onload = function () {
+    var side = Math.min(img.naturalWidth, img.naturalHeight), c = el("canvas", { width: 256, height: 256 });
+    c.getContext("2d").drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, 256, 256);
+    URL.revokeObjectURL(url);
+    act("photo", { person: p.id, data: c.toDataURL("image/jpeg", .85).split(",")[1] }, "Picture saved.");
+  };
+  img.src = url;
+}
 function editNames(given) {
   var list = S.people.slice();
   form("Change names", list.map(function (p, i) { return { key: "n" + p.id, label: p.name + (p.kid ? " (kid)" : " (parent)") + " becomes", value: (given[i] || p.name).trim() }; }), function (v) {
@@ -633,6 +731,11 @@ function editPerson(p) {
   p = p || {};
   form(p.id ? "Edit person" : "New person", [{ key: "name", label: "Name", value: p.name || "" }, { key: "color", label: "Color", type: "color", value: p.color || "#0f8f8c" },
     { key: "kid", label: "Has chores and stars", type: "check", value: p.id ? p.kid : true }], saver("person", p.id), remover("person", p.id));
+  if (p.id) {
+    var file = el("input", { type: "file", accept: "image/*", hidden: true, onchange: function () { if (file.files[0]) addPhoto(p, file.files[0]); } });
+    app.append(el("h2", {}, "Picture"), file, el("div", { className: "row" }, face(p), el("button", { onclick: function () { file.click(); } }, p.photo ? "Change picture" : "Add a picture"),
+      p.photo ? el("button", { onclick: function () { act("photo", { person: p.id, data: null }, "Picture removed."); } }, "Remove picture") : ""));
+  }
   if (p.id && !p.kid && p.id !== S.me) app.append(el("h2", {}, "Sign-in"), el("p", { className: "sub" }, "Set a PIN for " + p.name + " if they need one or forgot theirs."), el("button", { style: { "margin-top": "8px" }, onclick: function () { choosePin(p); } }, p.hasPin ? "Set a new PIN" : "Set a PIN"));
   if (p.id) app.append(el("h2", {}, "Phone alerts"), el("p", { className: "sub" }, "Sends " + p.name + "'s phone a message when an event is added for them" + (p.kid ? "." : ", or a kid asks for a reward.")),
     el("button", { style: { "margin-top": "8px" }, onclick: function () { alertsFor(p); } }, p.topic ? "Set up a phone or turn off" : "Turn on"));

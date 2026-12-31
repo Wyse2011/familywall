@@ -4,6 +4,8 @@
 Stars are stored as whole quarter-stars (1 star = 4) so balances never drift.
 Every change to a balance is a row in `ledger`; the balance is the sum.
 """
+import base64
+import calendar
 import argparse
 import datetime as dt
 import hashlib
@@ -58,7 +60,10 @@ CREATE TABLE IF NOT EXISTS shopping(id INTEGER PRIMARY KEY, title TEXT NOT NULL,
 # Columns added after the first release. Only ever add here, so older data keeps working.
 COLUMNS = [("people", "topic", "TEXT"), ("events", "finish", "TEXT"), ("events", "who", "TEXT"),
            ("events", "place", "TEXT"), ("events", "notes", "TEXT"), ("people", "pin", "TEXT"),
-           ("people", "seen", "TEXT"), ("sessions", "person", "INTEGER"), ("ledger", "by", "INTEGER")]
+           ("people", "seen", "TEXT"), ("sessions", "person", "INTEGER"), ("ledger", "by", "INTEGER"),
+           ("people", "photo", "TEXT"), ("chores", "kind", "TEXT"), ("chores", "repeat", "TEXT"),
+           ("chores", "every", "INTEGER"), ("chores", "start", "TEXT"), ("chores", "slot", "TEXT"),
+           ("chores", "icon", "TEXT"), ("chores", "notes", "TEXT"), ("done", "at", "TEXT")]
 
 
 def fetch_json(url, body=None):
@@ -93,7 +98,8 @@ def fetch_weather(place):
     raw = fetch_json("https://api.open-meteo.com/v1/forecast?" + urlencode(dict(
         spot, temperature_unit="fahrenheit", wind_speed_unit="mph", precipitation_unit="inch", forecast_days=7,
         current="temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day",
-        hourly="temperature_2m,precipitation_probability,weather_code,is_day",
+        hourly="temperature_2m,precipitation_probability,weather_code,is_day,apparent_temperature,wind_speed_10m,"
+               "precipitation,snowfall",
         daily="weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,snowfall_sum,"
               "precipitation_probability_max,wind_gusts_10m_max")))
     c, h, d = raw["current"], raw["hourly"], raw["daily"]
@@ -103,8 +109,9 @@ def fetch_weather(place):
                    "wind": c["wind_speed_10m"], "from": c["wind_direction_10m"], "gust": c["wind_gusts_10m"],
                    "day": c["is_day"]},
            "hours": [{"t": h["time"][i], "temp": h["temperature_2m"][i], "rain": h["precipitation_probability"][i],
-                      "code": h["weather_code"][i], "day": h["is_day"][i]}
-                     for i in range(start, min(start + 24, len(h["time"])))],
+                      "code": h["weather_code"][i], "day": h["is_day"][i], "feels": h["apparent_temperature"][i],
+                      "wind": h["wind_speed_10m"][i], "wet": h["precipitation"][i], "snow": h["snowfall"][i]}
+                     for i in range(start, len(h["time"]))],
            "days": [{"on": d["time"][i], "code": d["weather_code"][i], "high": d["temperature_2m_max"][i],
                      "low": d["temperature_2m_min"][i], "sunrise": d["sunrise"][i], "sunset": d["sunset"][i],
                      "snow": d["snowfall_sum"][i], "rain": d["precipitation_probability_max"][i],
@@ -166,6 +173,41 @@ def people_of(event):
     return [event["person"]] if event["person"] else []
 
 
+def due_on(c, day):
+    """Is this routine or chore scheduled for this day?"""
+    start = dt.date.fromisoformat(c["start"]) if c["start"] else None
+    if start and day < start:
+        return False
+    if c["repeat"] == "once":
+        return day == start
+    if c["repeat"] == "monthly":
+        months = (day.year - start.year) * 12 + day.month - start.month
+        return months % c["every"] == 0 and day.day == min(start.day, calendar.monthrange(day.year, day.month)[1])
+    if c["days"][(day.weekday() + 1) % 7] != "1":
+        return False
+    if not start or c["every"] == 1:
+        return True
+    sunday = [d - dt.timedelta((d.weekday() + 1) % 7) for d in (start, day)]
+    return (sunday[1] - sunday[0]).days // 7 % c["every"] == 0
+
+
+def latest_due(c, today):
+    """The day this counts for right now. A missed chore stays up until its next turn; a missed routine doesn't."""
+    if due_on(c, today):
+        return today
+    if c["kind"] == "routine" or not c["start"]:
+        return None
+    back = min((today - dt.date.fromisoformat(c["start"])).days, 370)
+    return next((d for d in (today - dt.timedelta(n) for n in range(1, back + 1)) if due_on(c, d)), None)
+
+
+def next_due(c, today):
+    if c["repeat"] == "once":
+        return c["start"] if c["start"] > today.isoformat() else None
+    far = max(0, (dt.date.fromisoformat(c["start"]) - today).days) if c["start"] else 0
+    return next((d.isoformat() for d in (today + dt.timedelta(n) for n in range(1, far + 370)) if due_on(c, d)), None)
+
+
 def day_of(value):
     try:
         if not isinstance(value, str) or len(value) != 10:
@@ -201,6 +243,9 @@ class Store:
             with self.db:
                 self.seed()
                 self.put("seeded", "1")
+        with self.db:  # chores from before routines existed: several days a week makes it a routine
+            self.db.execute("UPDATE chores SET kind=CASE WHEN length(replace(days,'0',''))>2 THEN 'routine' ELSE 'chore' END,"
+                            "repeat='weekly', every=1, start=? WHERE kind IS NULL", (dt.date.today().isoformat(),))
 
     # -- small helpers
     def rows(self, sql, *args):
@@ -309,31 +354,41 @@ class Store:
     def quests_today(self, today):
         self.pick_quests(today)
         quests = self.rows("SELECT id,title,quarters,kind,team FROM quests WHERE active=1 AND (kind='always' OR id IN "
-                           "(SELECT quest FROM quest_days WHERE day=?)) ORDER BY kind,id", today)
+                           "(SELECT quest FROM quest_days WHERE day=?) OR (kind='once' AND id NOT IN "
+                           "(SELECT quest FROM quest_log WHERE done=1 AND day<?))) ORDER BY kind='once' DESC,kind,id", today, today)
         for q in quests:
             q["who"] = self.rows("SELECT person,done FROM quest_log WHERE day=? AND quest=?", today, q["id"])
         return quests
 
+    def task(self, c, today):
+        """Adds whether a routine or chore should show today, and whether it's done."""
+        due = latest_due(c, today)
+        done = self.one("SELECT at FROM done WHERE chore=? AND day=?", c["id"], due.isoformat()) if due else None
+        now = today.isoformat()
+        c["due"] = due and due.isoformat()
+        c["done"] = done is not None
+        c["today"] = due == today or bool(due and (not done or done["at"] == now))
+        c["over"] = c["repeat"] == "once" and c["done"] and not c["today"]
+        c["next"] = next_due(c, today)
+        return c
+
     def state(self, first, last, parent):
         now = dt.datetime.now()
         today = now.date().isoformat()
-        people = self.rows("SELECT id,name,color,kid,pin IS NOT NULL AS hasPin%s FROM people WHERE active=1 ORDER BY kid DESC,id"
+        people = self.rows("SELECT id,name,color,kid,substr(photo,1,8) AS photo,pin IS NOT NULL AS hasPin%s FROM people WHERE active=1 ORDER BY kid DESC,id"
                            % (",topic,seen" if parent else ""))
         for p in people:
             p["balance"] = self.balance(p["id"])
-        finished = {r["chore"] for r in self.rows("SELECT chore FROM done WHERE day=?", today)}
-        chores = self.rows("SELECT id,person,title,quarters,days FROM chores WHERE active=1 ORDER BY id")
-        weekday = (now.weekday() + 1) % 7
-        for c in chores:
-            c["done"] = c["id"] in finished
-            c["today"] = c["days"][weekday] == "1"
+        chores = [self.task(c, now.date()) for c in self.rows("SELECT * FROM chores WHERE active=1 ORDER BY id")]
+        chores = [c for c in chores if not c["over"]]
         return {"now": now.isoformat(timespec="seconds"), "people": people, "chores": chores,
                 "rewards": self.rows("SELECT id,title,quarters FROM rewards WHERE active=1 ORDER BY quarters"),
                 "requests": self.rows("SELECT * FROM requests WHERE status='pending' ORDER BY id"),
                 "events": self.events_between(first, last),
                 "quests": self.quests_today(today),
                 "allQuests": self.rows("SELECT id,title,quarters,kind,team FROM quests WHERE active=1 "
-                                       "ORDER BY kind,id") if parent else [],
+                                       "AND NOT (kind='once' AND id IN (SELECT quest FROM quest_log WHERE done=1 AND day<?)) "
+                                       "ORDER BY kind,id", today) if parent else [],
                 "timers": [{"id": t["id"], "name": t["name"], "left": round(t["ends"] - time.time(), 1)}
                            for t in self.rows("SELECT * FROM timers WHERE ends>? ORDER BY ends", time.time() - 600)],
                 "shopping": self.rows("SELECT id,title,done FROM shopping ORDER BY done,id"),
@@ -421,19 +476,24 @@ class Store:
         want = body.get("done")
         if not isinstance(want, bool):
             raise Bad("Missing done.")
-        now = dt.datetime.now()
-        if chore["days"][(now.weekday() + 1) % 7] != "1":
-            raise Bad("That chore isn't due today.")
-        today = now.date().isoformat()
+        now = dt.date.today()
+        if not self.task(chore, now)["today"]:
+            raise Bad("That isn't due today.")
+        today = chore["due"]
+        # Only kids earn stars.
+        worth = chore["quarters"] if self.person(chore["person"])["kid"] else 0
         was = self.one("SELECT quarters FROM done WHERE chore=? AND day=?", chore["id"], today)
         if want and not was:
-            self.db.execute("INSERT INTO done VALUES(?,?,?)", (chore["id"], today, chore["quarters"]))
-            self.log(chore["person"], chore["quarters"], chore["title"])
+            self.db.execute("INSERT INTO done(chore,day,quarters,at) VALUES(?,?,?,?)",
+                            (chore["id"], today, worth, now.isoformat()))
+            if worth:
+                self.log(chore["person"], worth, chore["title"])
         elif was and not want:
             if self.balance(chore["person"]) < was["quarters"]:
                 raise Bad("Those stars have already been spent.")
             self.db.execute("DELETE FROM done WHERE chore=? AND day=?", (chore["id"], today))
-            self.log(chore["person"], -was["quarters"], "Unchecked: " + chore["title"])
+            if was["quarters"]:
+                self.log(chore["person"], -was["quarters"], "Unchecked: " + chore["title"])
         return {}
 
     def do_request(self, body):
@@ -643,12 +703,7 @@ class Store:
             if values["kid"] and body.get("id"):
                 self.stop_parent(whole(body, "id", 1, 2 ** 53))
         elif kind == "chore":
-            days = body.get("days")
-            if not isinstance(days, str) or not re.fullmatch(r"[01]{7}", days) or "1" not in days:
-                raise Bad("Pick at least one day.")
-            values = {"title": text(body, "title"), "person": self.person(body.get("person"), kid=True)["id"],
-                      "quarters": whole(body, "stars", 1, 400), "days": days}
-            table = "chores"
+            return self.save_task(body)
         elif kind == "reward":
             values = {"title": text(body, "title"), "quarters": whole(body, "stars", 1, 4000)}
             table = "rewards"
@@ -672,7 +727,7 @@ class Store:
             before = self.one("SELECT * FROM events WHERE id=?", body["id"]) if body.get("id") else None
             self.alert_event(values, before)
         elif kind == "quest":
-            if body.get("when") not in ("always", "random"):
+            if body.get("when") not in ("always", "random", "once"):
                 raise Bad("Pick when it shows up.")
             values = {"title": text(body, "title"), "quarters": whole(body, "stars", 1, 400),
                       "kind": body["when"], "team": int(body.get("team") is True)}
@@ -686,6 +741,54 @@ class Store:
         else:
             self.db.execute("INSERT INTO %s(%s) VALUES(%s)" % (table, ",".join(keys), ",".join("?" * len(keys))),
                             [values[k] for k in keys])
+        return {}
+
+    def save_task(self, body):
+        """Saves a routine or chore. Everyone picked gets their own copy to check off."""
+        kind, repeat = body.get("type", "routine"), body.get("repeat", "weekly")
+        slot, days = body.get("slot") or None, body.get("days") or "0000000"
+        if kind not in ("routine", "chore") or repeat not in ("once", "weekly", "monthly") \
+                or slot not in (None, "morning", "afternoon", "evening"):
+            raise Bad("Pick how often it repeats.")
+        if kind == "routine":
+            repeat = "weekly"
+        if not isinstance(days, str) or not re.fullmatch(r"[01]{7}", days) or (repeat == "weekly" and "1" not in days):
+            raise Bad("Pick at least one day.")
+        who = body.get("people")
+        if who is None:
+            who = [body.get("person")]
+        if not isinstance(who, list) or not 0 < len(who) <= 30:
+            raise Bad("Pick who it's for.")
+        who = list(dict.fromkeys(self.person(p)["id"] for p in who))
+        values = {"title": text(body, "title"), "icon": extra(body, "icon", 16), "notes": extra(body, "notes", 300),
+                  "quarters": whole(body, "stars", 0, 400), "kind": kind, "repeat": repeat, "days": days,
+                  "every": whole(body, "every", 1, 12) if kind == "chore" and "every" in body else 1,
+                  "slot": slot, "start": None if kind == "routine" else
+                  day_of(body.get("start") or dt.date.today().isoformat()).isoformat()}
+        if body.get("id"):
+            old = self.one("SELECT * FROM chores WHERE id=? AND active=1", whole(body, "id", 1, 2 ** 53))
+            if not old:
+                raise Bad("That chore is no longer on the list.")
+            mine = old["person"] if old["person"] in who else who[0]
+            who.remove(mine)
+            self.db.execute("UPDATE chores SET person=?,%s WHERE id=?" % ",".join(k + "=?" for k in values),
+                            [mine] + list(values.values()) + [old["id"]])
+        for person in who:
+            self.db.execute("INSERT INTO chores(person,%s) VALUES(?%s)" % (",".join(values), ",?" * len(values)),
+                            [person] + list(values.values()))
+        return {}
+
+    def do_photo(self, body):
+        person, data = self.person(body.get("person")), body.get("data")
+        if data is not None:
+            try:
+                raw = base64.b64decode(data, validate=True)
+            except (TypeError, ValueError):
+                raw = b""
+            if not raw.startswith(b"\xff\xd8\xff"):
+                raise Bad("That picture couldn't be read.")
+            data = hashlib.sha256(raw).hexdigest()[:8] + data
+        self.db.execute("UPDATE people SET photo=? WHERE id=?", (data, person["id"]))
         return {}
 
     def do_delete(self, body):
@@ -771,7 +874,7 @@ class Store:
 OPEN = {"setup", "login", "toggle", "request", "quest", "timer_add", "timer_stop", "shop_add", "shop_check",
         "shop_clear", "theme", "event_details"}
 PARENT = {"decide", "adjust", "ledger", "save", "delete", "reset", "alerts", "alert_test", "options", "place",
-          "place_set", "set_pin", "logout"}
+          "place_set", "set_pin", "logout", "photo"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -801,6 +904,11 @@ class Handler(BaseHTTPRequestHandler):
             name, kind = PAGES[url.path]
             with open(os.path.join(HERE, "web", name), "rb") as f:
                 return self.reply(200, f.read(), kind)
+        if re.fullmatch(r"/photo/[0-9]{1,9}", url.path):
+            with self.store.lock:
+                row = self.store.one("SELECT photo FROM people WHERE id=? AND active=1", int(url.path[7:]))
+            if row and row["photo"]:
+                return self.reply(200, base64.b64decode(row["photo"][8:]), "image/jpeg")
         if url.path != "/api/state":
             return self.reply(404, {"error": "Not found"})
         try:
@@ -821,7 +929,7 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             size = -1
-        if not 0 <= size <= 20000:
+        if not 0 <= size <= (90000 if self.path == "/api/photo" else 20000):
             self.close_connection = True
             return self.reply(413, {"error": "Too large"})
         raw = self.rfile.read(size)

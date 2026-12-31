@@ -25,6 +25,8 @@ def forecast(url, body=None):
     return {"current": {"time": "%sT13:15" % DAY, "temperature_2m": 18.4, "apparent_temperature": 6.1, "weather_code": 73,
                         "wind_speed_10m": 14, "wind_direction_10m": 290, "wind_gusts_10m": 31, "is_day": 1},
             "hourly": {"time": hours, "temperature_2m": [18 - (i % 24) / 3 for i in range(n)], "is_day": [int(7 < i % 24 < 17) for i in range(n)],
+                       "apparent_temperature": [9 - (i % 24) / 3 for i in range(n)], "wind_speed_10m": [i % 24 for i in range(n)],
+                       "precipitation": [.02] * n, "snowfall": [.2 if i < 30 else 0 for i in range(n)],
                        "precipitation_probability": [(i * 7) % 90 for i in range(n)], "weather_code": [[73, 3, 2, 0][i // 5 % 4] for i in range(n)]},
             "daily": {"time": days, "weather_code": [73, 71, 3, 2, 0, 61, 95], "temperature_2m_max": [21, 17, 25, 33, 38, 41, 36],
                       "temperature_2m_min": [4, -7, 2, 12, 19, 27, 20], "sunrise": [d + "T08:11" for d in days], "sunset": [d + "T16:52" for d in days],
@@ -141,6 +143,59 @@ class Checks(unittest.TestCase):
         self.s.do_options({"familyName": "The Smiths"})
         self.assertEqual((self.state()["family"], self.state()["randomCount"]), ("The Smiths", 3))
 
+    def test_schedules(self):
+        d = dt.date
+        base = {"kind": "chore", "days": "0100100", "every": 1, "start": "2027-01-01"}  # a Friday
+        weekly = dict(base, repeat="weekly")
+        self.assertEqual([x for x in range(1, 15) if server.due_on(weekly, d(2027, 1, x))], [4, 7, 11, 14])
+        self.assertEqual([x for x in range(1, 32) if server.due_on(dict(weekly, every=2), d(2027, 1, x))], [11, 14, 25, 28])
+        monthly = dict(base, repeat="monthly", start="2027-01-31")
+        self.assertTrue(server.due_on(monthly, d(2027, 2, 28)) and server.due_on(monthly, d(2027, 3, 31)))
+        self.assertFalse(server.due_on(monthly, d(2027, 3, 28)) or server.due_on(dict(monthly, every=3), d(2027, 2, 28)))
+        self.assertEqual(server.latest_due(weekly, d(2027, 1, 6)), d(2027, 1, 4))  # missed, so it stays up
+        self.assertIsNone(server.latest_due(dict(weekly, kind="routine"), d(2027, 1, 6)))
+        self.assertEqual(server.next_due(dict(base, repeat="once", start="2027-02-01"), d(2027, 1, 6)), "2027-02-01")
+        self.assertEqual(server.next_due(dict(monthly, every=12), d(2027, 2, 1)), "2028-01-31")
+
+    def test_tasks_for_the_whole_family(self):
+        everyone = [p["id"] for p in self.state()["people"]]
+        task = {"kind": "chore", "type": "routine", "title": "Teeth", "people": everyone, "stars": 1, "days": "1111111", "icon": "x"}
+        self.s.do_save(task)
+        made = [c for c in self.state()["chores"] if c["title"] == "Teeth"]
+        self.assertEqual([c["person"] for c in made], everyone)
+        before = [self.s.balance(p) for p in everyone]
+        for c in made:
+            self.s.do_toggle({"id": c["id"], "done": True})
+        self.assertEqual([self.s.balance(p) - b for p, b in zip(everyone, before)], [1, 1, 0, 0])  # only kids earn stars
+        self.s.do_save(dict(task, id=made[0]["id"], people=[everyone[0]], title="Teeth 2"))
+        self.assertEqual(sum(c["title"] == "Teeth" for c in self.state()["chores"]), 3)
+
+    def test_late_and_one_time_chores(self):
+        yesterday = (DAY - dt.timedelta(1)).isoformat()
+        self.s.do_save({"kind": "chore", "type": "chore", "title": "Shovel", "person": self.kids[0], "stars": 4, "repeat": "once", "start": yesterday})
+        def find():
+            return next((c for c in self.state()["chores"] if c["title"] == "Shovel"), None)
+        self.assertEqual((find()["today"], find()["due"]), (True, yesterday))
+        self.s.do_toggle({"id": find()["id"], "done": True})
+        self.assertTrue(find()["today"] and find()["done"])  # still shown, checked, today
+        self.s.db.execute("UPDATE done SET at=? WHERE at IS NOT NULL", (yesterday,))
+        self.assertIsNone(find())  # and gone tomorrow
+
+    def test_one_time_quest_stays_until_done(self):
+        self.s.do_save({"kind": "quest", "title": "Garage", "stars": 8, "when": "once", "team": False})
+        q = next(q for q in self.state()["quests"] if q["title"] == "Garage")
+        self.s.do_quest({"id": q["id"], "step": "claim", "person": self.kids[0]})
+        self.s.do_quest({"id": q["id"], "step": "finish"})
+        self.assertTrue(any(x["title"] == "Garage" for x in self.state()["quests"]))
+        self.assertFalse(any(x["title"] == "Garage" for x in self.s.quests_today("2099-01-01")))
+
+    def test_photos(self):
+        import base64
+        self.s.do_photo({"person": self.kids[0], "data": base64.b64encode(b"\xff\xd8\xffabc").decode()})
+        self.assertEqual(len(self.state()["people"][0]["photo"]), 8)
+        with self.assertRaises(server.Bad):
+            self.s.do_photo({"person": self.kids[0], "data": base64.b64encode(b"<svg>").decode()})
+
     def test_only_newly_added_people_get_alerts(self):
         adults = [p["id"] for p in self.state()["people"] if not p["kid"]]
         topics = [self.s.do_alerts({"person": p, "on": True})["topic"] for p in adults]
@@ -156,7 +211,7 @@ class Checks(unittest.TestCase):
             w = server.fetch_weather({"name": "Town", "lat": 46.6, "lon": -112.0})
         finally:
             server.fetch_json = real
-        self.assertEqual((len(w["days"]), len(w["hours"]), w["hours"][0]["t"][11:], w["aqi"]), (7, 24, "13:00", 31))
+        self.assertEqual((len(w["days"]), len(w["hours"]), w["hours"][0]["t"][11:], w["aqi"]), (7, 155, "13:00", 31))
         self.assertEqual(w["alerts"][0]["event"], "Winter Storm Warning")
 
     def test_first_release_data_still_opens(self):
