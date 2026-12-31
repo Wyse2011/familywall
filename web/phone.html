@@ -81,6 +81,8 @@ textarea{width:100%;min-height:80px;border:1.5px solid var(--line);border-radius
 #toast.show{opacity:1}
 a{color:inherit}.linkbtn{display:inline-flex;align-items:center;min-height:44px;font-weight:700;font-size:14px}
 .off{text-decoration:line-through;color:var(--soft)}.code{font-family:ui-monospace,monospace;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+/* Stop Chrome's swipe-to-go-back from leaving the page when swiping between days. */
+html,body{overscroll-behavior-x:none}
 </style>
 </head>
 <body>
