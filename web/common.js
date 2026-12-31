@@ -109,7 +109,7 @@ function oops(err) { toast(err.status ? err.message : "Can't reach the server. T
 
 /* A person's picture, or their initial when there isn't one. */
 function face(p) {
-  var n = el("i", { className: "face" + (p.photo ? " pic" : ""), style: { "--c": p.color } }, p.photo ? null : p.name.slice(0, 1).toUpperCase());
+  var n = el("i", { className: "face" + (p.photo ? " photo" : ""), style: { "--c": p.color } }, p.photo ? null : p.name.slice(0, 1).toUpperCase());
   if (p.photo) n.style.backgroundImage = "url(/photo/" + p.id + "?v=" + p.photo + ")";
   return n;
 }
@@ -158,3 +158,10 @@ function stepTime(s) {
 function shareOf(q, n) { return Math.ceil(q / n); }
 function starWord(q) { return stars(q) + (Math.abs(q) <= 4 ? " star" : " stars"); }
 function listNames(names) { return names.length < 3 ? names.join(" and ") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1]; }
+
+/* An event's background: one color for one person, or a slanted split with an equal piece for each. */
+function splitFill(colors, clear) {
+  var n = colors.length, stops = colors.map(function (c, i) { return c + clear + " " + 100 * i / n + "%," + c + clear + " " + 100 * (i + 1) / n + "%"; });
+  return "linear-gradient(115deg," + stops.join(",") + "),linear-gradient(var(--card),var(--card))";
+}
+function faces(people) { return people.length ? el("span", { className: "faces", title: listNames(people.map(function (p) { return p.name; })) }, people.map(face)) : null; }

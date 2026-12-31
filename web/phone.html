@@ -37,7 +37,7 @@ input[type=color]{padding:4px}input[type=checkbox]{width:24px;min-height:24px;fl
 #tabs [aria-current=page] .ic{box-shadow:0 0 0 2px var(--page),0 0 0 5px var(--ink)}
 #tabs em{position:absolute;top:-2px;right:0;min-width:20px;height:20px;border-radius:10px;padding:0 5px;background:var(--red);color:var(--card);font-style:normal;font-size:12px;line-height:20px;text-align:center}
 .face{width:48px;height:48px;border-radius:50%;background:var(--c);color:#fff;font-style:normal;font-size:21px;font-weight:800;display:grid;place-items:center;flex:none}
-.face.pic{background-size:cover;background-position:center;box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--c)}
+.face.photo{background-size:cover;background-position:center;box-shadow:0 0 0 2px var(--card),0 0 0 4px var(--c)}
 .folks{display:flex;gap:0;overflow-x:auto;margin:0 -4px 14px;padding:4px 0;scrollbar-width:none}.folks::-webkit-scrollbar{display:none}
 .folks button{flex:1 0 58px;min-width:0;max-width:84px;padding:6px 1px;background:none;display:flex;flex-direction:column;align-items:center;gap:7px;font-size:12px}
 .folks button span:last-child{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--soft)}
@@ -59,6 +59,7 @@ input[type=color]{padding:4px}input[type=checkbox]{width:24px;min-height:24px;fl
 .sums{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-radius:16px;padding:12px 4px;text-align:center;font-size:12px;font-weight:600;color:var(--soft)}.sums b{display:block;font-size:20px;color:var(--ink)}
 .led .ic{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none}.led svg{width:20px;height:20px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.led .sub{font-size:13px}.amt{text-align:right;flex:none}.amt b{display:block;font-size:18px}.late{color:var(--red)}
 .did{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fam{display:flex;align-items:center;gap:12px;margin-bottom:8px}.fam .item{margin:0}.snap{position:relative;background:none;padding:4px;flex:none}.snap .face{width:56px;height:56px}.snap em{position:absolute;right:0;bottom:0;width:24px;height:24px;border-radius:50%;background:var(--ink);color:var(--on);font-style:normal;font-size:15px;display:grid;place-items:center}
 .whos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 14px}
 .whos button{background:var(--page);border:3px solid transparent;border-radius:16px;padding:16px 6px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:17px}
 .whos button[aria-pressed=true]{border-color:var(--ink)}.whos .face{width:64px;height:64px;font-size:28px}
@@ -71,7 +72,7 @@ input[type=color]{padding:4px}input[type=checkbox]{width:24px;min-height:24px;fl
 .seg button{flex:1;min-height:38px;border-radius:10px;font-size:15px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--on)}
 .people{display:flex;gap:6px;overflow-x:auto;padding:10px 0 2px;scrollbar-width:none}.people::-webkit-scrollbar{display:none}
 .pill{display:flex;align-items:center;gap:7px;min-height:36px;padding:0 12px;border-radius:18px;font-size:14px;white-space:nowrap;border:2px solid transparent}
-.pill i,.names i{width:10px;height:10px;border-radius:50%;background:var(--c);flex:none}
+.pill .face{width:24px;height:24px;font-size:12px;margin-left:-6px}.pill .face.photo{box-shadow:0 0 0 1.5px var(--c)}
 .pill[aria-pressed=true]{border-color:var(--c)}
 .strip{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-top:10px}
 .strip button{padding:4px 0;min-height:56px;background:none;font-size:12px;color:var(--soft);display:flex;flex-direction:column;align-items:center;justify-content:center}
@@ -81,16 +82,16 @@ input[type=color]{padding:4px}input[type=checkbox]{width:24px;min-height:24px;fl
 .allday{display:grid;gap:4px;margin:6px 0 0;max-height:132px;overflow-y:auto}
 .grid{position:relative;margin:10px 0 0 52px;border-top:1px solid var(--line)}
 .hour{height:56px;border-bottom:1px solid var(--line);position:relative}.hour span{position:absolute;left:-52px;top:-9px;width:44px;text-align:right;font-size:12px;font-weight:600;color:var(--soft)}
-.block{position:absolute;text-align:left;border-radius:8px;border-left:4px solid var(--c);background:var(--solid);padding:3px 7px;min-height:26px;overflow:hidden;font-size:14px;line-height:1.2;display:block}
+.block{position:absolute;text-align:left;border-radius:8px;border-left:4px solid var(--c);background:var(--solid);padding:3px 7px;min-height:26px;overflow:hidden;font-size:14px;line-height:1.2;display:flex;align-items:flex-start;gap:4px}
+.block .txt{flex:1;min-width:0;overflow-wrap:anywhere}.block .faces .face{width:22px;height:22px;font-size:11px}.block.tall .faces{position:absolute;right:6px;bottom:5px}.allday .block{align-items:center}
 .allday .block{position:static;width:100%;min-height:34px;padding:6px 10px}
-.block span{display:block;font-size:12px;font-weight:600;color:var(--soft)}
+.block .txt span{display:block;font-size:12px;font-weight:600;opacity:.8}
 .line{position:absolute;left:-6px;right:0;height:2px;background:var(--red);z-index:1;pointer-events:none}.line:before{content:"";position:absolute;left:0;top:-4px;width:10px;height:10px;border-radius:50%;background:var(--red)}
 .agenda{display:grid;grid-template-columns:58px 1fr;gap:0 10px;border-top:1px solid var(--line);padding:8px 0}
 .agenda .d{text-align:center;padding:6px 0;border-radius:12px;align-self:start;min-height:0;background:none;color:var(--soft);font-size:12px}
 .agenda .d b{display:block;font-size:26px;line-height:1.1;color:var(--ink)}.agenda.tod .d{background:var(--ink);color:var(--on)}.agenda.tod .d b{color:var(--on)}
 .ev{width:100%;text-align:left;background:var(--card);border-radius:12px;border-left:5px solid var(--c);padding:9px 12px;margin-bottom:6px;font-size:16px;line-height:1.25;display:block}
-.ev .t{font-size:13px;color:var(--soft);font-weight:600;display:block}
-.names{display:flex;flex-wrap:wrap;gap:2px 12px;font-size:13px;font-weight:600;color:var(--soft);margin-top:3px}.names span{display:flex;align-items:center;gap:5px}
+.ev .t{font-size:13px;opacity:.8;font-weight:600;display:block}.ev .grow{flex:1;min-width:0;overflow-wrap:anywhere}
 .free{color:var(--soft);font-size:14px;padding:14px 0}
 .mon{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:var(--card);border-radius:14px;overflow:hidden;margin-top:10px}
 .mon .h{font-size:12px;font-weight:700;color:var(--soft);text-align:center;padding:8px 0 4px}
@@ -122,7 +123,7 @@ a{color:inherit}.linkbtn{display:inline-flex;align-items:center;min-height:44px;
 .hub svg{width:28px;height:28px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .hub em{position:absolute;top:10px;left:calc(50% + 14px);min-width:22px;height:22px;border-radius:11px;padding:0 6px;background:var(--red);color:var(--card);font-style:normal;font-size:13px;line-height:22px;text-align:center}
 .soon{display:flex;align-items:center;gap:10px;background:var(--solid);border-radius:14px;padding:11px 14px}
-.soon .faces{display:flex;margin-left:auto;flex:none}.faces .face{width:28px;height:28px;border-radius:50%;background:var(--c);color:#fff;font-style:normal;font-size:13px;font-weight:700;display:grid;place-items:center;margin-left:-6px;border:2px solid var(--card)}
+.faces{display:flex;margin-left:auto;padding-left:6px;flex:none}.faces .face{width:28px;height:28px;font-size:13px;margin-left:-6px;border:2px solid var(--c);box-shadow:0 0 0 1.5px var(--card)}
 /* Stop Chrome's swipe-to-go-back from leaving the page when swiping between days. */
 html,body{overscroll-behavior-x:none}
 </style>
@@ -229,8 +230,7 @@ var TONES = { routine: ["#ffe9b0", "#7d5600"], home: ["#dde3ec", "#43506a"], cal
 function badge(name) { return el("span", { className: "ic", style: { background: TONES[name][0] } }, icon(name, TONES[name][1])); }
 function soon(e) {
   return el("button", { className: "ev soon", style: paint(e), onclick: function () { leave(); tab = "calendar"; view = "day"; cursor = e.on; draw(); editEvent(e); } },
-    el("span", {}, e.title, el("span", { className: "t" }, times(e) + (e.place ? " · " + e.place : ""))),
-    el("span", { className: "faces" }, e.people.map(function (id) { var p = person(id); return p && face(p); })));
+    el("span", { className: "grow" }, e.title, el("span", { className: "t" }, times(e) + (e.place ? " · " + e.place : ""))), going(e));
 }
 function drawHome() {
   var today = S.now.slice(0, 10), next = isoDay(addDays(parseDay(today), 1)), t = parseDay(today);
@@ -296,6 +296,7 @@ function signOut() {
 function drawMe() {
   var p = person(S.me);
   show(el("div", { className: "row", style: { margin: "4px 0 16px" } }, face(p), el("div", {}, el("h1", { style: { margin: 0 } }, p.name), el("div", { className: "sub" }, "Signed in on this device"))),
+    el("button", { className: "item", onclick: function () { pickPhoto(p); } }, p.photo ? "Change picture" : "Add a picture"),
     el("button", { className: "item", onclick: function () { choosePin(p); } }, "Change PIN"),
     el("button", { className: "item", onclick: function () { editPerson(p); } }, "Name, color and phone alerts"),
     el("button", { className: "item", onclick: signOut }, "Sign out", el("div", { className: "sub" }, "Lets someone else sign in here")));
@@ -444,13 +445,14 @@ function remover(kind, id) { return id ? function () { act("delete", { kind: kin
 var SHORT = MONTHS.map(function (m) { return m.slice(0, 3); });
 function tone(e) { return e.people.length && person(e.people[0]) ? person(e.people[0]).color : isDark(S) ? "#8b9ab5" : "#5a6781"; }
 /* A see-through version of the color, laid over the card so grid lines don't show through. */
-function paint(e) { var c = tone(e), a = isDark(S) ? "55" : "2e"; return { "--c": c, "--solid": "linear-gradient(" + c + a + "," + c + a + "),var(--card)" }; }
-function eventsOn(iso) { return S.events.filter(function (e) { return e.on === iso && (!only || !e.people.length || e.people.indexOf(only) >= 0); }); }
-function names(e) {
-  return el("div", { className: "names" }, e.people.length ? e.people.map(function (id) { var p = person(id); return p && el("span", { style: { "--c": p.color } }, el("i"), p.name); }) : el("span", { style: { "--c": tone(e) } }, el("i"), "Everyone"));
+function paint(e, soft) {
+  var on = e.people.map(person).filter(Boolean).map(function (p) { return p.color; });
+  return { "--c": tone(e), "--solid": splitFill(on.length ? on : [tone(e)], soft ? (isDark(S) ? "55" : "2e") : isDark(S) ? "73" : "59") };
 }
+function going(e) { return faces(e.people.map(person).filter(Boolean)); }
+function eventsOn(iso) { return S.events.filter(function (e) { return e.on === iso && (!only || !e.people.length || e.people.indexOf(only) >= 0); }); }
 function row(e) {
-  return el("button", { className: "ev", style: { "--c": tone(e) }, onclick: function () { editEvent(e); } }, el("span", { className: "t" }, times(e) + (e.place ? " · " + e.place : "")), e.title, names(e));
+  return el("button", { className: "ev soon", style: paint(e), onclick: function () { editEvent(e); } }, el("span", { className: "grow" }, e.title, el("span", { className: "t" }, times(e) + (e.place ? " · " + e.place : ""))), going(e));
 }
 function go(iso, v) {
   var moved = iso.slice(0, 7) !== cursor.slice(0, 7);
@@ -477,7 +479,7 @@ function drawCalendar() {
       el("button", { className: "nav", "aria-label": "Earlier", onclick: function () { step(-1); } }, "‹"), el("button", { className: "nav", "aria-label": "Later", onclick: function () { step(1); } }, "›")),
     el("div", { className: "seg" }, [["day", "Day"], ["week", "Week"], ["month", "Month"]].map(function (v) { return el("button", { "aria-pressed": view === v[0], onclick: function () { go(cursor, v[0]); } }, v[1]); })),
     el("div", { className: "people" }, el("button", { className: "pill", style: { "--c": "var(--soft)" }, "aria-pressed": !only, onclick: function () { only = 0; draw(); } }, "Everyone"),
-      S.people.map(function (p) { return el("button", { className: "pill", style: { "--c": p.color }, "aria-pressed": only === p.id, onclick: function () { only = only === p.id ? 0 : p.id; draw(); } }, el("i"), p.name); })));
+      S.people.map(function (p) { return el("button", { className: "pill", style: { "--c": p.color }, "aria-pressed": only === p.id, onclick: function () { only = only === p.id ? 0 : p.id; draw(); } }, face(p), p.name); })));
   if (view === "day") {
     var strip = el("div", { className: "strip" });
     for (i = 0; i < 7; i++) (function (iso, n) {
@@ -486,7 +488,7 @@ function drawCalendar() {
     head.append(strip);
     if (forecast(cursor)) head.append(el("div", { className: "wxline" }, forecast(cursor)));
     head.append(el("div", { className: "allday" }, eventsOn(cursor).filter(function (e) { return !e.start; }).map(function (e) {
-      return el("button", { className: "block", style: paint(e), onclick: function () { editEvent(e); } }, e.title, el("span", {}, "All day" + (e.people.length ? " · " + e.people.map(function (id) { return (person(id) || {}).name; }).filter(Boolean).join(", ") : "")));
+      return el("button", { className: "block", style: paint(e), onclick: function () { editEvent(e); } }, el("div", { className: "txt" }, e.title, el("span", {}, "All day" + (e.place ? " · " + e.place : ""))), going(e));
     })));
   }
   var fresh = place !== [tab, view, cursor].join();
@@ -517,8 +519,8 @@ function dayView(today) {
     var ends = [];
     group.forEach(function (g) { var c = 0; while (ends[c] > g.a) c++; ends[c] = g.z; g.col = c; });
     group.forEach(function (g) {
-      grid.append(el("button", { className: "block", style: Object.assign({ top: g.a * 56 / 60 + "px", height: (g.z - g.a) * 56 / 60 - 2 + "px", left: 100 * g.col / ends.length + "%", width: "calc(" + 100 / ends.length + "% - 3px)" }, paint(g.e)), onclick: function () { editEvent(g.e); } },
-        g.e.title, g.z - g.a >= 45 && el("span", {}, times(g.e) + (g.e.place ? " · " + g.e.place : "")), g.z - g.a >= 75 && names(g.e)));
+      grid.append(el("button", { className: "block" + (g.z - g.a >= 75 ? " tall" : ""), style: Object.assign({ top: g.a * 56 / 60 + "px", height: (g.z - g.a) * 56 / 60 - 2 + "px", left: 100 * g.col / ends.length + "%", width: "calc(" + 100 / ends.length + "% - 3px)" }, paint(g.e)), onclick: function () { editEvent(g.e); } },
+        el("div", { className: "txt" }, g.e.title, g.z - g.a >= 45 && el("span", {}, times(g.e) + (g.e.place ? " · " + g.e.place : ""))), going(g.e)));
     });
     group = [];
   }
@@ -564,7 +566,7 @@ function whoPicker(chosen) {
       var at = chosen.indexOf(p.id);
       if (at >= 0) chosen.splice(at, 1); else chosen.push(p.id);
       e.currentTarget.setAttribute("aria-pressed", at < 0);
-    } }, el("i"), p.name);
+    } }, face(p), p.name);
   }));
 }
 function editEvent(e) {
@@ -633,7 +635,7 @@ function drawChores() {
 function taskRow(c) {
   var p = person(c.person), today = S.now.slice(0, 10), late = c.today && !c.done && c.due < today;
   var when = late ? "Was due " + shortDay(c.due) : [slotName(c), repeats(c)].filter(Boolean).join(" · ") + (!c.today && c.kind !== "routine" && c.next ? " · next " + shortDay(c.next) : "");
-  return el("div", { className: "task" + (c.done && c.today ? " fin" : ""), style: paint({ people: [p.id] }) },
+  return el("div", { className: "task" + (c.done && c.today ? " fin" : ""), style: paint({ people: [p.id] }, true) },
     el("button", { className: "body", onclick: function () { editTask(c); } }, el("span", { className: "emo" }, iconOf(c) || "⭐"),
       el("span", { className: "grow" }, el("b", {}, c.title), el("span", { className: "sub" + (late ? " late" : "") }, when), p.kid && c.quarters ? el("span", { className: "sub" }, stars(c.quarters) + (c.quarters <= 4 ? " star" : " stars")) : null), !folk && face(p)),
     c.today && el("button", { className: "check", "aria-label": (c.done ? "Uncheck " : "Check off ") + c.title, "aria-pressed": c.done, onclick: function () { act("toggle", { id: c.id, done: !c.done }); } }, c.done ? "✓" : ""));
@@ -823,7 +825,12 @@ function editReward(r) {
 }
 function drawFamily() {
   show(el("h1", {}, "Family"), el("button", { className: "main", onclick: function () { editPerson(); } }, "Add a person"), S.people.length > 0 && el("button", { style: { "margin-left": "10px" }, onclick: function () { editNames([]); } }, "Change names"), el("div", { style: { height: "14px" } }),
-    S.people.map(function (p) { return el("button", { className: "item", style: { "--c": p.color }, onclick: function () { editPerson(p); } }, p.name, el("div", { className: "sub" }, (p.kid ? "Kid, with chores and stars" : !p.hasPin ? "Parent · no PIN of their own yet" : "Parent" + (p.seen ? " · last signed in " + SHORT[+p.seen.slice(5, 7) - 1] + " " + +p.seen.slice(8, 10) + ", " + clock(p.seen.slice(11, 16)) : "")) + (p.topic ? " · phone alerts on" : ""))); }));
+    el("p", { className: "sub", style: { "margin-bottom": "10px" } }, "Tap a picture to change it, or a name for everything else."),
+    S.people.map(function (p) { return el("div", { className: "fam" }, el("button", { className: "snap", "aria-label": (p.photo ? "Change " : "Add ") + p.name + "'s picture", onclick: function () { pickPhoto(p); } }, face(p), el("em", {}, p.photo ? "✎" : "+")), el("button", { className: "item", style: { "--c": p.color }, onclick: function () { editPerson(p); } }, p.name, el("div", { className: "sub" }, (p.kid ? "Kid, with chores and stars" : !p.hasPin ? "Parent · no PIN of their own yet" : "Parent" + (p.seen ? " · last signed in " + SHORT[+p.seen.slice(5, 7) - 1] + " " + +p.seen.slice(8, 10) + ", " + clock(p.seen.slice(11, 16)) : "")) + (p.topic ? " · phone alerts on" : "")))); }));
+}
+function pickPhoto(p) {
+  var file = el("input", { type: "file", accept: "image/*", hidden: true, onchange: function () { if (file.files[0]) addPhoto(p, file.files[0]); file.remove(); } });
+  document.body.append(file); file.click();
 }
 /* Shrinks the picture on the phone first. Redrawing it also drops hidden details like where it was taken. */
 function addPhoto(p, file) {

@@ -11,7 +11,7 @@ Google and Apple calendar sync, private events, barcode scanner, email to calend
 
 ## 2. Kids and family
 Parent approval for finished chores, savings goals, badges, morning and bedtime routines, monthly and seasonal chores,
-message board, birthday countdowns, school schedule and early dismissal, packing lists, photo slideshow,
+message board, birthday countdowns, school schedule and early dismissal, packing lists, custom animations for each kid, photo slideshow,
 QR codes for chores, livestock water temperature alert, frost dates.
 
 ## 3. Kitchen

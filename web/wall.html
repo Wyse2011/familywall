@@ -54,8 +54,8 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
 .today{background:var(--now)}.today .dnum{color:var(--nowink)}
 .other{opacity:.45}
 .ev{display:block;width:100%;border-radius:.9rem;padding:.6rem .5rem .6rem .6rem;margin-bottom:.7rem;background:var(--tint);border-left:.5rem solid var(--c);font-weight:700;font-size:1.45rem;line-height:1.2;overflow-wrap:anywhere}
-.ev span{display:block;font-size:1.35rem;font-weight:600;color:var(--soft)}
-.dots{display:flex;gap:.4rem;margin:.4rem 0 .1rem}.dots i{width:1.1rem;height:1.1rem;border-radius:50%}
+.ev span{display:block;font-size:1.35rem;font-weight:600;opacity:.8}
+.ev .faces{display:flex;justify-content:flex-end;margin-top:.4rem;opacity:1}.ev .face{width:2.9rem;height:2.9rem;font-size:1.4rem;background-color:var(--c);border:.2rem solid var(--c);box-shadow:0 0 0 .15rem var(--card);margin-left:-.9rem}
 .month .ev{font-size:1.2rem;padding:.2rem .5rem;margin-bottom:.3rem;border-left-width:.35rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .month .ev span{display:none}
 #side{display:grid;grid-template-rows:auto minmax(0,1fr);gap:1.4rem;min-height:0;max-height:58vh}
@@ -75,7 +75,7 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
 .bank .star{width:4rem;height:4rem}
 .bank{gap:1.2rem}.bank .grow{flex:1;min-width:0}
 .face{width:5.4rem;height:5.4rem;border-radius:50%;background:rgba(255,255,255,.25) center/cover;color:#fff;font-style:normal;font-size:2.6rem;font-weight:800;display:grid;place-items:center;flex:none}
-.face.pic{border:.3rem solid #fff}
+.face.photo{border:.3rem solid #fff}
 .list h3{font-size:1.5rem;color:var(--soft);padding:.6rem 1rem 0}
 .chore small{display:block;font-size:1.4rem;font-weight:600;color:var(--soft)}.emo{font-size:2.8rem;line-height:1;flex:none}
 .pics{display:grid;grid-template-columns:repeat(auto-fill,minmax(11.5rem,1fr));gap:.8rem;align-content:start}
@@ -108,7 +108,7 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
 .field input,.field textarea{display:block;width:100%;margin-top:.5rem;background:var(--page);border:0;border-radius:1.2rem;padding:1.2rem 1.6rem;min-height:5.4rem;font-size:2rem;font-weight:600;user-select:text;-webkit-user-select:text}
 .field textarea{min-height:11rem;resize:none}
 .pair{display:grid;grid-template-columns:1fr 1fr;gap:1.2rem}.pair>*{min-width:0}
-.panel .who{display:flex;align-items:center;gap:.8rem}.who i{width:1.5rem;height:1.5rem;border-radius:50%}
+.panel .who{display:flex;align-items:center;gap:.8rem}.who .face{width:3.4rem;height:3.4rem;font-size:1.6rem;background-color:var(--c);border-width:.2rem}
 .reward{display:grid;grid-template-columns:1fr auto;gap:.6rem 1.6rem;align-items:center;width:100%;padding:1.4rem;border-radius:1.4rem;background:var(--page);margin-bottom:1rem;font-size:2.1rem;font-weight:700}
 .reward .cost{display:flex;gap:.4rem;align-items:center}
 .bar{grid-column:1/-1;height:1rem;border-radius:1rem;background:var(--empty);overflow:hidden}
@@ -259,9 +259,8 @@ function draw() {
       view === "week" && w && (fc ? el("button", { className: "dwx", "aria-label": "Weather for " + shortDay(iso), onclick: function () { openSky(iso); } }, wx(fc.code, 1), el("div", {}, deg(fc.high), " ", el("span", {}, deg(fc.low)))) : el("div", { className: "dwx" })),
       evs.map(function (e) {
         var c = e.people.length ? who(e.people[0]).color : dark ? "#8b9ab5" : "#5a6781";
-        return el("button", { className: "ev", style: { "--c": c, "--tint": c + (dark ? "4d" : "1f") }, onclick: function () { openEvent(e); } }, el("span", {}, times(e)), e.title,
-          view === "week" && e.people.length > 1 && el("div", { className: "dots" }, e.people.map(function (p) { return el("i", { style: { background: who(p).color }, title: who(p).name }); })),
-          view === "week" && e.place && el("span", {}, e.place));
+        return el("button", { className: "ev", style: { "--c": c, "--tint": splitFill(e.people.length ? e.people.map(function (p) { return who(p).color; }) : [c], dark ? "70" : "4d") }, onclick: function () { openEvent(e); } }, el("span", {}, times(e)), e.title,
+          view === "week" && e.place && el("span", {}, e.place), view === "week" && faces(e.people.map(who)));
       })));
   })(d);
   $("range").textContent = view === "month" ? MONTHS[month] + " " + (anchor || today()).getUTCFullYear()
@@ -436,7 +435,7 @@ function openEvent(e) {
           var at = now.people.indexOf(p.id);
           if (at >= 0) now.people.splice(at, 1); else now.people.push(p.id);
           redrawSheet();
-        } }, el("i", { style: { background: p.color } }), p.name);
+        } }, face(p), p.name);
       })),
       el("div", { className: "pair" }, field("input", "start", "Starts", { type: "time" }), field("input", "finish", "Ends", { type: "time" })),
       field("input", "place", "Where", { maxLength: 120, autocomplete: "off" }), field("textarea", "notes", "Notes", { maxLength: 500 }),
