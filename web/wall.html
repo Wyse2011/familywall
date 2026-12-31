@@ -123,7 +123,7 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
 .hours{display:flex;overflow-x:auto;gap:.4rem;padding-bottom:.8rem}
 .hours div{flex:none;width:6.4rem;text-align:center;font-weight:700;font-size:1.7rem}.hours .wx{width:3.6rem;height:3.6rem;margin:.3rem auto}.hours span{display:block;color:var(--soft);font-size:1.35rem;font-weight:600;min-height:1.8rem}
 .week7{display:grid;gap:.3rem}.week7 div{display:grid;grid-template-columns:6rem 4rem 1fr auto;gap:1.2rem;align-items:center;font-weight:700;font-size:1.9rem;padding:.4rem 0;border-top:1px solid var(--line)}.week7 .wx{width:3.6rem;height:3.6rem}.week7 span{color:var(--soft);font-weight:600;font-size:1.6rem}
-#toast{position:fixed;left:50%;bottom:3rem;transform:translateX(-50%);background:var(--ink);color:var(--on);font-weight:700;font-size:2rem;padding:1.4rem 2.4rem;border-radius:1.6rem;opacity:0;pointer-events:none;transition:opacity .2s;z-index:4;width:max-content;max-width:90vw}
+#toast{position:fixed;left:50%;bottom:3rem;transform:translateX(-50%);background:var(--ink);color:var(--on);font-weight:700;font-size:2rem;padding:1.4rem 2.4rem;border-radius:1.6rem;opacity:0;pointer-events:none;transition:opacity .2s;z-index:6;width:max-content;max-width:90vw}
 #toast.show{opacity:1}
 .bit{position:fixed;width:1.4rem;height:1.4rem;z-index:3;pointer-events:none;border-radius:.3rem}
 .many .chore{min-height:5.2rem;font-size:1.9rem;gap:.9rem;padding:.3rem .8rem}.many .tick{width:3.4rem;height:3.4rem;font-size:1.8rem}.many .star{width:2.4rem;height:2.4rem}.many .worth{font-size:1.7rem}.many .bank{padding:.8rem 1.4rem}.many .face{width:4.6rem;height:4.6rem;font-size:2.2rem}.many .name{font-size:2.3rem}.many .total{font-size:3rem}.many .bank .star{width:3rem;height:3rem}.many .emo{font-size:2.3rem}
@@ -150,7 +150,20 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
  #kids{grid-template-columns:repeat(auto-fit,minmax(22rem,1fr))}
  .chore{min-height:5.2rem;font-size:1.9rem;gap:.8rem;padding:.4rem .6rem}.tick{width:3.4rem;height:3.4rem}.star{width:2.6rem;height:2.6rem}.worth{font-size:1.7rem}
 }
-@media (prefers-reduced-motion:reduce){#toast{transition:none}}
+#alarm{position:fixed;inset:0;z-index:5;background:#b3271e;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3rem;padding:4rem;text-align:center}
+#alarm[hidden]{display:none}
+#alarm h2{font-size:4rem;font-weight:800}
+.due{display:flex;flex-direction:column;align-items:center;gap:1.4rem;width:100%}
+.due .emo{font-size:20rem;line-height:1.1;animation:nudge 1.6s ease-in-out infinite}
+.due b{font-size:7rem;line-height:1.05;font-weight:800;overflow-wrap:anywhere}
+.due span.whose{display:flex;align-items:center;gap:1.2rem;font-size:3rem;font-weight:700}
+.due button,#alarm .later button{background:#fff;color:#8c1a13;border-radius:2rem;font-weight:800;font-size:3.4rem;padding:2rem 5rem;text-align:center}
+#alarm .later{display:flex;gap:1.4rem;align-items:center;flex-wrap:wrap;justify-content:center;font-size:2.2rem;font-weight:700}
+#alarm .later button{font-size:2.2rem;padding:1.4rem 2.6rem;background:rgba(255,255,255,.2);color:#fff}
+.several .due{display:grid;grid-template-columns:auto 1fr auto;text-align:left;background:rgba(0,0,0,.16);border-radius:2.4rem;padding:1.8rem 2.4rem;gap:.4rem 2.4rem}
+.several .due .emo{font-size:7rem;grid-row:1/3}.several .due b{font-size:3.8rem;align-self:end}.several .due span.whose{font-size:2.1rem;align-self:start}.several .due button{grid-column:3;grid-row:1/3;font-size:2.5rem;padding:1.6rem 3rem}
+@keyframes nudge{0%,100%{transform:rotate(-5deg)}50%{transform:rotate(5deg) scale(1.05)}}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}.due .emo{animation:none}}
 </style>
 </head>
 <body>
@@ -177,6 +190,7 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
 <main id="cal" class="week"></main>
 <div id="side"><section id="quests" aria-label="Up for grabs"></section><section id="kids" aria-label="Chores"></section></div>
 <div id="sheet" role="dialog" aria-modal="true"></div>
+<div id="alarm" role="alertdialog" aria-label="Chores that need doing" hidden></div>
 <div id="toast" role="status"></div>
 <script src="/common.js"></script>
 <script>
@@ -212,6 +226,7 @@ function load() {
     firstVersion = firstVersion || data.version;
     /* A new version was installed: pick it up by itself. */
     if (data.version !== firstVersion && !sheet) return location.reload();
+    drawAlarm();
     timerEnds = data.timers.map(function (t) { return { id: t.id, name: t.name, end: performance.now() + t.left * 1000 }; });
     applyTheme(S); drawClock(); drawStrip();
     var key = JSON.stringify([Object.assign({}, data, { now: 0, timers: 0 }), view, isoDay(span()[0]), isoDay(today()), isDark(S)]);
@@ -372,8 +387,30 @@ function drawStrip() {
     } }, t.name, el("b", {}, left > 0 ? pretty(left) : "Time's up"));
   })));
 }
+/* Chores with an alert that weren't done in time take over the whole screen until someone deals with them. */
+var alarmKey = "", chimed = 0;
+function drawAlarm() {
+  var box = $("alarm"), due = S.chores.filter(function (c) { return c.ringing; });
+  /* Wait for whoever is in the middle of typing or cooking. */
+  if (due.length && box.hidden && sheet && performance.now() - touched < 45000) return;
+  var key = JSON.stringify(due.map(function (c) { return [c.id, c.title, c.icon, c.person, c.alert]; }));
+  if (key === alarmKey) return;
+  alarmKey = key; box.hidden = !due.length; box.className = due.length > 1 ? "several" : "";
+  if (!due.length) return box.replaceChildren();
+  function later(min, name) { return el("button", { onclick: function () { send("snooze", { ids: due.map(function (c) { return c.id; }), minutes: min }).catch(oops); } }, name); }
+  box.replaceChildren(el("h2", {}, due.length > 1 ? "These still need doing!" : "This still needs doing!"));
+  due.slice(0, 7).forEach(function (c) {
+    var p = who(c.person);
+    box.append(el("div", { className: "due" }, el("span", { className: "emo" }, iconOf(c) || "⏰"), el("b", {}, c.title), el("span", { className: "whose" }, face(p), p.name + ", by " + byTime(c.alert)),
+      el("button", { onclick: function () { send("toggle", { id: c.id, done: true }).then(function () { confetti(); toast("Thank you!"); }).catch(oops); } }, "It's done")));
+  });
+  box.append(el("div", { className: "later" }, due.length > 7 && "And " + (due.length - 7) + " more.", "Remind us in", later(15, "15 min"), later(30, "30 min"), later(60, "1 hour")));
+  chimed = 0;
+}
 function beep() {
-  if (!audio || !timerEnds.some(function (t) { return t.end <= performance.now(); })) return;
+  var alarm = !$("alarm").hidden && (!chimed || performance.now() - chimed > 12e4);
+  if (!audio || !(alarm || timerEnds.some(function (t) { return t.end <= performance.now(); }))) return;
+  if (alarm) chimed = performance.now();
   [0, .22, .44].forEach(function (at) {
     var o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime + at;
     o.frequency.value = 880; o.connect(g); g.connect(audio.destination);
@@ -432,7 +469,7 @@ function openEvent(e) {
     send("event_details", out).then(function () { shut(); toast("Saved."); }).catch(oops);
   }
   open(function () {
-    return [el("h2", {}, named(e)), el("p", {}, DAYS[d.getUTCDay()] + ", " + MONTHS[d.getUTCMonth()] + " " + d.getUTCDate() + (e.weekly ? ". Repeats weekly, so changes apply to every week." : "")),
+    return [el("h2", {}, named(e)), el("p", {}, DAYS[d.getUTCDay()] + ", " + MONTHS[d.getUTCMonth()] + " " + d.getUTCDate() + (e.repeat ? ". " + eventRepeats(e) + ". Changes apply to every one." : "")),
       el("div", { className: "chips" }, S.people.map(function (p) {
         return el("button", { className: "chip who", "aria-pressed": now.people.indexOf(p.id) >= 0, onclick: function () {
           var at = now.people.indexOf(p.id);

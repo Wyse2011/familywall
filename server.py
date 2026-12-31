@@ -68,7 +68,9 @@ COLUMNS = [("people", "topic", "TEXT"), ("events", "finish", "TEXT"), ("events",
            ("people", "photo", "TEXT"), ("chores", "kind", "TEXT"), ("chores", "repeat", "TEXT"),
            ("chores", "every", "INTEGER"), ("chores", "start", "TEXT"), ("chores", "slot", "TEXT"),
            ("chores", "icon", "TEXT"), ("chores", "notes", "TEXT"), ("done", "at", "TEXT"), ("people", "pics", "INTEGER"), ("quests", "icon", "TEXT"),
-           ("ledger", "kind", "TEXT"), ("done", "shares", "TEXT"), ("events", "labels", "TEXT"), ("events", "countdown", "INTEGER")]
+           ("ledger", "kind", "TEXT"), ("done", "shares", "TEXT"), ("events", "labels", "TEXT"), ("events", "countdown", "INTEGER"),
+           ("events", "repeat", "TEXT"), ("events", "every", "INTEGER"), ("events", "days", "TEXT"), ("events", "until", "TEXT"),
+           ("events", "skips", "TEXT"), ("chores", "alert", "TEXT"), ("chores", "snooze", "TEXT"), ("chores", "alerted", "TEXT")]
 
 
 def fetch_json(url, body=None):
@@ -183,6 +185,46 @@ def share_of(quarters, people):
     return -(-quarters // people)
 
 
+def add_months(day, months):
+    """The same date some months later. The 31st becomes the last day of a shorter month."""
+    year, month = divmod(day.year * 12 + day.month - 1 + months, 12)
+    return dt.date(year, month + 1, min(day.day, calendar.monthrange(year, month + 1)[1]))
+
+
+def event_days(ev, first):
+    """Every day an event falls on from `first` onward, in order."""
+    start, every, repeat = dt.date.fromisoformat(ev["day"]), ev["every"] or 1, ev["repeat"]
+    if not repeat:
+        if start >= first:
+            yield start
+        return
+    until = dt.date.fromisoformat(ev["until"]) if ev["until"] else dt.date(2200, 1, 1)
+    skips, first = set((ev["skips"] or "").split(",")), max(first, start)
+    if repeat in ("daily", "weekly"):
+        step = every * (7 if repeat == "weekly" else 1)
+        base, spots = start, [0]
+        if repeat == "weekly" and ev["days"]:
+            base = start - dt.timedelta((start.weekday() + 1) % 7)
+            spots = [i for i in range(7) if ev["days"][i] == "1"]
+        turn = (first - base).days // step
+        while base + dt.timedelta(turn * step) <= until:
+            for spot in spots:
+                day = base + dt.timedelta(turn * step + spot)
+                if first <= day <= until and day.isoformat() not in skips:
+                    yield day
+            turn += 1
+        return
+    step = every * (12 if repeat == "yearly" else 1)
+    turn = max(0, ((first.year - start.year) * 12 + first.month - start.month) // step)
+    while True:
+        day = add_months(start, turn * step)
+        if day > until:
+            return
+        if day >= first and day.isoformat() not in skips:
+            yield day
+        turn += 1
+
+
 def due_on(c, day):
     """Is this routine or chore scheduled for this day?"""
     start = dt.date.fromisoformat(c["start"]) if c["start"] else None
@@ -259,6 +301,8 @@ class Store:
                                           ("Appointment", "🩺", "#2a8fa8"), ("Sports", "⚽", "#3f9a4f"), ("Trip", "✈️", "#3b78d8")]:
                     self.db.execute("INSERT INTO labels(name,icon,color) VALUES(?,?,?)", (name, icon, color))
                 self.put("labels", "1")
+        with self.db:  # events used to have only a weekly switch
+            self.db.execute("UPDATE events SET repeat='weekly', every=1 WHERE weekly=1 AND repeat IS NULL")
         with self.db:  # label the history from before entries had a kind
             self.db.execute("UPDATE ledger SET kind=CASE WHEN reason LIKE 'Reward: %' THEN 'reward' WHEN by IS NOT NULL THEN 'gift' "
                             "WHEN reason LIKE 'Unchecked: %' THEN 'undo' WHEN reason LIKE 'Quest: %' OR reason LIKE 'Team quest: %' "
@@ -351,17 +395,13 @@ class Store:
     # -- reading
     def events_between(self, first, last):
         out = []
-        for ev in self.rows("SELECT * FROM events WHERE day<=? AND (weekly=1 OR day>=?)",
+        for ev in self.rows("SELECT * FROM events WHERE day<=? AND (repeat IS NOT NULL OR day>=?)",
                             last.isoformat(), first.isoformat()):
             self.ready(ev)
-            day = dt.date.fromisoformat(ev["day"])
-            if ev["weekly"] and day < first:
-                day += dt.timedelta(((first - day).days + 6) // 7 * 7)
-            while day <= last:
-                out.append(dict(ev, on=day.isoformat()))
-                if not ev["weekly"]:
+            for day in event_days(ev, first):
+                if day > last:
                     break
-                day += dt.timedelta(7)
+                out.append(dict(ev, on=day.isoformat()))
         return sorted(out, key=lambda e: (e["on"], e["start"] or "", e["title"]))
 
     @staticmethod
@@ -371,17 +411,21 @@ class Store:
         return ev
 
     def upcoming(self, ev, today):
-        """The next day an event falls on, or its own day if it's in the past."""
+        """The next day an event falls on. If there isn't one, the last day it did."""
+        ahead = next(event_days(ev, today), None)
+        if ahead or not ev["repeat"]:
+            return ahead or dt.date.fromisoformat(ev["day"])
         day = dt.date.fromisoformat(ev["day"])
-        if ev["weekly"] and day < today:
-            day += dt.timedelta(((today - day).days + 6) // 7 * 7)
+        for day in event_days(ev, day):
+            pass  # only a series that has ended gets here
         return day
 
     def countdowns(self, today):
         out = []
-        for ev in self.rows("SELECT * FROM events WHERE countdown=1 AND (weekly=1 OR day>=?)", today.isoformat()):
-            day = self.upcoming(ev, today)
-            out.append(dict(self.ready(ev), on=day.isoformat(), left=(day - today).days))
+        for ev in self.rows("SELECT * FROM events WHERE countdown=1 AND (repeat IS NOT NULL OR day>=?)", today.isoformat()):
+            day = next(event_days(ev, today), None)
+            if day:
+                out.append(dict(self.ready(ev), on=day.isoformat(), left=(day - today).days))
         return sorted(out, key=lambda e: (e["left"], e["start"] or ""))[:8]
 
     def random_count(self):
@@ -432,7 +476,7 @@ class Store:
         for p in people:
             p["balance"] = self.balance(p["id"])
         chores = [self.task(c, now.date()) for c in self.rows("SELECT * FROM chores WHERE active=1 ORDER BY id")]
-        chores = [c for c in chores if not c["over"]]
+        chores = [dict(c, ringing=self.ringing(c, now)) for c in chores if not c["over"]]
         return {"now": now.isoformat(timespec="seconds"), "people": people, "chores": chores,
                 "rewards": self.rows("SELECT id,title,quarters FROM rewards WHERE active=1 ORDER BY quarters"),
                 "requests": self.rows("SELECT * FROM requests WHERE status='pending' ORDER BY id"),
@@ -631,6 +675,51 @@ class Store:
         self.db.execute("INSERT INTO shopping(title) VALUES(?)", (text(body, "title"),))
         return {}
 
+    def do_skip_day(self, body):
+        """Takes one day out of a repeating event and leaves the rest."""
+        ev = self.one("SELECT * FROM events WHERE id=? AND repeat IS NOT NULL", whole(body, "id", 1, 2 ** 53))
+        if not ev:
+            raise Bad("That event was removed.")
+        skips = set((ev["skips"] or "").split(",")) - {""} | {day_of(body.get("on")).isoformat()}
+        self.db.execute("UPDATE events SET skips=? WHERE id=?", (",".join(sorted(skips)), ev["id"]))
+        return {}
+
+    # -- chores that sound the alarm when they're late
+    def ringing(self, c, now):
+        return bool(c["alert"] and c["today"] and not c["done"] and now.strftime("%H:%M") >= c["alert"]
+                    and (c["snooze"] or "") <= now.isoformat(timespec="seconds"))
+
+    def do_snooze(self, body):
+        ids, minutes = body.get("ids"), whole(body, "minutes", 1, 240)
+        if not isinstance(ids, list) or not all(type(i) is int for i in ids) or len(ids) > 50:
+            raise Bad("Nothing to snooze.")
+        until = (dt.datetime.now() + dt.timedelta(minutes=minutes)).isoformat(timespec="seconds")
+        for item in ids:
+            self.db.execute("UPDATE chores SET snooze=? WHERE id=? AND alert IS NOT NULL", (until, item))
+        return {}
+
+    def send_alerts(self, now):
+        """One phone message a day for each chore that passes its time undone: the person it's for, and every parent."""
+        today = now.date().isoformat()
+        for c in self.rows("SELECT * FROM chores WHERE active=1 AND alert IS NOT NULL AND (alerted IS NULL OR alerted<>?)", today):
+            if not self.ringing(self.task(c, now.date()), now):
+                continue
+            self.db.execute("UPDATE chores SET alerted=? WHERE id=?", (today, c["id"]))
+            who = self.one("SELECT name FROM people WHERE id=? AND active=1", c["person"])
+            hour, minute = int(c["alert"][:2]), c["alert"][3:]
+            by = "noon" if c["alert"] == "12:00" else "%d:%s%s" % (hour % 12 or 12, minute, "am" if hour < 12 else "pm")
+            for p in self.rows("SELECT topic FROM people WHERE active=1 AND topic IS NOT NULL AND (kid=0 OR id=?)", c["person"]):
+                self.alert(p["topic"], "Not done yet: " + c["title"], "%s was due to do this by %s." % (who["name"] if who else "Someone", by))
+
+    def alert_loop(self):
+        while True:
+            try:
+                with self.lock, self.db:
+                    self.send_alerts(dt.datetime.now())
+            except sqlite3.Error as err:
+                print("Chore alerts failed:", err, flush=True)
+            time.sleep(20)
+
     def do_search(self, body):
         """Finds events, past and future, by name, place, notes, person or label. Every word has to match."""
         words = (extra(body, "q", 80) or "").lower().split()
@@ -700,7 +789,7 @@ class Store:
         threading.Thread(target=send, daemon=True).start()
 
     def alert_event(self, values, before):
-        same = before and all(before[k] == values[k] for k in ("day", "start", "finish", "title", "place"))
+        same = before and all(before[k] == values[k] for k in ("day", "start", "finish", "title", "place", "repeat", "every", "days", "until"))
         old = people_of(before) if before else []
         day = dt.date.fromisoformat(values["day"])
         when = day.strftime("%a, %b ") + str(day.day)
@@ -720,7 +809,7 @@ class Store:
             raise Bad("That event was removed.")
         full = {"kind": "event", "id": ev["id"], "title": ev["title"], "day": ev["day"], "start": ev["start"],
                 "finish": ev["finish"], "people": people_of(ev), "place": ev["place"], "notes": ev["notes"],
-                "weekly": bool(ev["weekly"]), "countdown": bool(ev["countdown"]), "labels": self.ready(dict(ev))["labels"]}
+                "repeat": ev["repeat"], "every": ev["every"] or 1, "days": ev["days"], "until": ev["until"], "countdown": bool(ev["countdown"]), "labels": self.ready(dict(ev))["labels"]}
         full.update({k: body[k] for k in ("start", "finish", "people", "place", "notes") if k in body})
         return self.do_save(full)
 
@@ -867,7 +956,18 @@ class Store:
             values = {"title": text(body, "title"), "day": day_of(body.get("day")).isoformat(), "start": start,
                       "finish": finish, "person": who[0] if who else None, "who": ",".join(map(str, who)),
                       "place": extra(body, "place", 120), "notes": extra(body, "notes", 500),
-                      "weekly": int(body.get("weekly") is True), "countdown": int(body.get("countdown") is True)}
+                      "countdown": int(body.get("countdown") is True)}
+            repeat = body.get("repeat") or ("weekly" if body.get("weekly") is True else None)
+            if repeat not in (None, "daily", "weekly", "monthly", "yearly"):
+                raise Bad("Pick how often it repeats.")
+            days = body.get("days") if repeat == "weekly" else None
+            if days is not None and (not isinstance(days, str) or not re.fullmatch(r"[01]{7}", days) or "1" not in days):
+                raise Bad("Pick at least one day.")
+            until = day_of(body["until"]).isoformat() if repeat and body.get("until") else None
+            if until and until < values["day"]:
+                raise Bad("The last day has to be after the first one.")
+            values.update(repeat=repeat, weekly=int(repeat == "weekly"), days=days, until=until,
+                          every=whole(body, "every", 1, 30) if repeat and "every" in body else 1)
             labels = body.get("labels") or []
             known = {r["id"] for r in self.rows("SELECT id FROM labels WHERE active=1")}
             if not isinstance(labels, list) or len(labels) > 50:
@@ -928,6 +1028,7 @@ class Store:
         values = {"title": text(body, "title"), "icon": extra(body, "icon", 40), "notes": extra(body, "notes", 300),
                   "quarters": whole(body, "stars", 0, 400), "kind": kind, "repeat": repeat, "days": days,
                   "every": whole(body, "every", 1, 12) if kind == "chore" and "every" in body else 1,
+                  "alert": clock_of(body, "alert"), "alerted": None, "snooze": None,
                   "slot": slot, "start": None if kind == "routine" else
                   day_of(body.get("start") or dt.date.today().isoformat()).isoformat()}
         if body.get("id"):
@@ -1038,9 +1139,9 @@ class Store:
 
 OPEN = {"setup", "login", "toggle", "request", "quest", "timer_add", "timer_stop", "shop_add", "shop_check",
         "shop_clear", "theme", "event_details", "recipe",
-        "shop_many", "search"}
+        "shop_many", "search", "snooze"}
 PARENT = {"decide", "adjust", "ledger", "save", "delete", "reset", "alerts", "alert_test", "options", "place",
-          "place_set", "set_pin", "logout", "photo"}
+          "place_set", "set_pin", "logout", "photo", "skip_day"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -1147,6 +1248,7 @@ def main():
     Handler.store = Store(args.data)
     threading.Thread(target=Handler.store.backup_loop, daemon=True).start()
     threading.Thread(target=Handler.store.weather_loop, daemon=True).start()
+    threading.Thread(target=Handler.store.alert_loop, daemon=True).start()
     print("Family Wall is running on port %d" % args.port, flush=True)
     ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
 

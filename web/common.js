@@ -170,3 +170,12 @@ function faces(people) { return people.length ? el("span", { className: "faces",
 function labelsOf(e) { return e.labels.map(function (id) { return S.labels.find(function (l) { return l.id === id; }); }).filter(Boolean); }
 function named(e) { var icons = labelsOf(e).map(function (l) { return l.icon || ""; }).join(""); return (icons && icons + " ") + e.title; }
 function howLong(n) { return n === 0 ? "Today!" : n === 1 ? "Tomorrow" : n + " days"; }
+
+/* How an event repeats, in words. */
+function eventRepeats(e) {
+  if (!e.repeat) return "";
+  var d = parseDay(e.day), n = e.every || 1, unit = { daily: "day", weekly: "week", monthly: "month", yearly: "year" }[e.repeat];
+  var on = e.repeat === "weekly" ? " on " + (e.days ? dayNames(e.days) : DAYS[d.getUTCDay()]) : e.repeat === "monthly" ? " on day " + d.getUTCDate() : e.repeat === "yearly" ? " on " + MONTHS[d.getUTCMonth()] + " " + d.getUTCDate() : "";
+  return "Every " + (n > 1 ? n + " " + unit + "s" : unit) + on.replace("on Every day", "on every day").replace("on School days", "on school days").replace("on Weekends", "on weekends") + (e.until ? " until " + shortDay(e.until) + ", " + e.until.slice(0, 4) : "");
+}
+function byTime(t) { return t === "12:00" ? "noon" : clock(t); }

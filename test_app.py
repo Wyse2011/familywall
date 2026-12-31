@@ -279,6 +279,64 @@ class Checks(unittest.TestCase):
         s.do_delete({"kind": "label", "id": label})
         self.assertEqual(find(q="nana"), ["Party at Nana's"])
 
+    def test_event_repeats(self):
+        d = dt.date
+        def days(first, count, **ev):
+            ev = dict({"day": "2027-01-31", "every": 1, "days": None, "until": None, "skips": None}, **ev)
+            found = server.event_days(ev, first)
+            return [x.isoformat() for x, _ in zip(found, range(count))]
+        self.assertEqual(days(d(2027, 2, 1), 3, repeat="monthly"), ["2027-02-28", "2027-03-31", "2027-04-30"])
+        self.assertEqual(days(d(2027, 2, 1), 2, repeat="monthly", every=3), ["2027-04-30", "2027-07-31"])
+        self.assertEqual(days(d(2027, 3, 1), 2, repeat="yearly", day="2024-02-29"), ["2028-02-29", "2029-02-28"])
+        self.assertEqual(days(d(2027, 1, 5), 2, repeat="yearly", day="1990-01-05"), ["2027-01-05", "2028-01-05"])
+        self.assertEqual(days(d(2027, 2, 3), 2, repeat="daily", every=2), ["2027-02-04", "2027-02-06"])
+        self.assertEqual(days(d(2027, 1, 1), 5, repeat="daily", until="2027-02-03", skips="2027-02-01"), ["2027-01-31", "2027-02-02", "2027-02-03"])
+        tue_thu = {"repeat": "weekly", "day": "2027-01-06", "days": "0010100"}  # starts on a Wednesday
+        self.assertEqual(days(d(2027, 1, 1), 3, **tue_thu), ["2027-01-07", "2027-01-12", "2027-01-14"])
+        self.assertEqual(days(d(2027, 1, 8), 3, every=2, **tue_thu), ["2027-01-19", "2027-01-21", "2027-02-02"])
+        self.assertEqual(days(d(2027, 1, 13), 1, repeat="weekly", day="2027-01-06"), ["2027-01-13"])
+        self.assertEqual(days(d(2027, 1, 1), 5, repeat=None), ["2027-01-31"])
+
+    def test_repeating_events_save_skip_and_search(self):
+        s, day = self.s, DAY.isoformat()
+        s.do_save({"kind": "event", "title": "Vitamins", "day": day, "repeat": "daily", "countdown": True})
+        def on():
+            return [e["on"] for e in self.state()["events"] if e["title"] == "Vitamins"]
+        self.assertEqual(len(on()), 7)
+        ev = next(e for e in self.state()["events"] if e["title"] == "Vitamins")
+        s.do_skip_day({"id": ev["id"], "on": day})
+        s.do_event_details({"id": ev["id"], "notes": "Gummy"})  # the wall keeps the repeat and the skipped day
+        self.assertEqual((len(on()), day in on(), self.state()["countdowns"][0]["left"]), (6, False, 1))
+        old, end = (DAY - dt.timedelta(30)).isoformat(), (DAY - dt.timedelta(20)).isoformat()
+        s.do_save({"kind": "event", "title": "Camp", "day": old, "repeat": "daily", "until": end, "countdown": True})
+        found = s.do_search({"q": "camp"})["events"][0]
+        self.assertEqual((found["on"], found["past"], len(self.state()["countdowns"])), (end, True, 1))
+        with self.assertRaises(server.Bad):
+            s.do_save({"kind": "event", "title": "X", "day": day, "repeat": "weekly", "days": "0000000"})
+
+    def test_chore_alerts(self):
+        s, a = self.s, self.kids[0]
+        mom = next(p["id"] for p in self.state()["people"] if p["name"] == "Mom")
+        s.do_alerts({"person": mom, "on": True})
+        s.do_save({"kind": "chore", "type": "routine", "title": "Feed cats", "person": a, "stars": 2, "days": "1111111", "alert": "12:00"})
+        c = next(c for c in self.state()["chores"] if c["title"] == "Feed cats")
+        at = lambda h, m=0: dt.datetime.combine(DAY, dt.time(h, m))
+        def rings(now):
+            return s.ringing(s.task(s.one("SELECT * FROM chores WHERE id=?", c["id"]), DAY), now)
+        self.assertEqual((rings(at(11, 59)), rings(at(12)), rings(at(20))), (False, True, True))
+        s.send_alerts(at(11))
+        self.assertEqual(self.sent, [])
+        s.send_alerts(at(12))
+        s.send_alerts(at(13))
+        self.assertEqual([m[1:] for m in self.sent], [("Not done yet: Feed cats", "Mia was due to do this by noon.")])
+        s.do_snooze({"ids": [c["id"]], "minutes": 30})
+        now = dt.datetime.now()
+        s.db.execute("UPDATE chores SET alert='00:00' WHERE id=?", (c["id"],))
+        self.assertFalse(rings(now) or not rings(now + dt.timedelta(minutes=31)) and (now + dt.timedelta(minutes=31)).date() == DAY)
+        s.do_toggle({"id": c["id"], "done": True})
+        s.db.execute("UPDATE chores SET snooze=NULL WHERE id=?", (c["id"],))
+        self.assertFalse(rings(at(23)))
+
     def test_photos(self):
         import base64
         self.s.do_photo({"person": self.kids[0], "data": base64.b64encode(b"\xff\xd8\xffabc").decode()})
