@@ -111,6 +111,28 @@ class Checks(unittest.TestCase):
         self.assertEqual(len(self.sent), 1)
         self.assertNotIn("topic", self.state(parent=False)["people"][0])
 
+    def test_event_details(self):
+        a, b = self.kids[:2]
+        event = {"kind": "event", "title": "Game", "day": DAY.isoformat(), "start": "18:00", "finish": "20:00",
+                 "people": [a, b, a], "place": "Gym", "notes": "Bring water"}
+        self.s.do_save(event)
+        got = next(e for e in self.state()["events"] if e["title"] == "Game")
+        self.assertEqual((got["people"], got["finish"], got["place"], got["notes"]), ([a, b], "20:00", "Gym", "Bring water"))
+        for bad in ({"finish": "17:00"}, {"start": None}, {"people": [999]}, {"people": "x"}, {"place": 5}):
+            with self.assertRaises(server.Bad):
+                self.s.do_save(dict(event, **bad))
+        self.s.do_delete({"kind": "person", "id": a})
+        self.assertEqual(next(e for e in self.state()["events"] if e["title"] == "Game")["people"], [b])
+
+    def test_only_newly_added_people_get_alerts(self):
+        adults = [p["id"] for p in self.state()["people"] if not p["kid"]]
+        topics = [self.s.do_alerts({"person": p, "on": True})["topic"] for p in adults]
+        event = {"kind": "event", "title": "Trip", "day": "2027-01-04", "people": adults[:1]}
+        self.s.do_save(event)
+        eid = self.s.one("SELECT id FROM events WHERE title='Trip'")["id"]
+        self.s.do_save(dict(event, id=eid, people=adults))
+        self.assertEqual([x[0] for x in self.sent], topics)
+
     def test_weather(self):
         real, server.fetch_json = server.fetch_json, forecast
         try:
@@ -126,11 +148,15 @@ class Checks(unittest.TestCase):
             db.executescript("CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT);INSERT INTO settings VALUES('seeded','1');"
                              "CREATE TABLE people(id INTEGER PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL,"
                              "kid INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1);"
-                             "INSERT INTO people(name,color) VALUES('Zoe','#112233');")
+                             "INSERT INTO people(name,color) VALUES('Zoe','#112233');"
+                             "CREATE TABLE events(id INTEGER PRIMARY KEY, title TEXT NOT NULL, day TEXT NOT NULL,"
+                             "start TEXT, person INTEGER, weekly INTEGER NOT NULL DEFAULT 0);"
+                             "INSERT INTO events(title,day,person) VALUES('Old','%s',1);" % DAY)
             db.commit()
             db.close()
             s = server.Store(folder)
             self.assertEqual([p["name"] for p in s.state(DAY, DAY, True)["people"]], ["Zoe"])
+            self.assertEqual(s.state(DAY, DAY, True)["events"][0]["people"], [1])
             s.db.close()
 
     def test_reset_and_pin(self):

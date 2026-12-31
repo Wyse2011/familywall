@@ -64,6 +64,8 @@ function clock(hhmm) {
   return (h % 12 || 12) + (m === "00" ? "" : ":" + m) + (h < 12 ? "am" : "pm");
 }
 
+function times(e) { return e.start ? clock(e.start) + (e.finish ? " to " + clock(e.finish) : "") : "All day"; }
+
 var parentToken = "";
 try { parentToken = localStorage.getItem("parent") || ""; } catch (e) { /* storage is optional */ }
 function keepToken(t) {

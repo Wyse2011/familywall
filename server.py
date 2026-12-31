@@ -56,7 +56,8 @@ CREATE TABLE IF NOT EXISTS timers(id INTEGER PRIMARY KEY, name TEXT NOT NULL, en
 CREATE TABLE IF NOT EXISTS shopping(id INTEGER PRIMARY KEY, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
 """
 # Columns added after the first release. Only ever add here, so older data keeps working.
-COLUMNS = [("people", "topic", "TEXT")]
+COLUMNS = [("people", "topic", "TEXT"), ("events", "finish", "TEXT"), ("events", "who", "TEXT"),
+           ("events", "place", "TEXT"), ("events", "notes", "TEXT")]
 
 
 def fetch_json(url, body=None):
@@ -141,6 +142,27 @@ def whole(body, key, low, high):
     if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
         raise Bad("That %s isn't valid." % key)
     return value
+
+
+def extra(body, key, limit):
+    value = body.get(key)
+    if value is not None and not isinstance(value, str):
+        raise Bad("That %s isn't valid." % key)
+    return (value or "").strip()[:limit] or None
+
+
+def clock_of(body, key):
+    value = body.get(key) or None
+    if value is not None and not (isinstance(value, str) and re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", value)):
+        raise Bad("That time isn't valid.")
+    return value
+
+
+def people_of(event):
+    """Everyone on an event. Events saved by the first release only have `person`."""
+    if event["who"] is not None:
+        return [int(n) for n in event["who"].split(",") if n]
+    return [event["person"]] if event["person"] else []
 
 
 def day_of(value):
@@ -244,6 +266,7 @@ class Store:
         out = []
         for ev in self.rows("SELECT * FROM events WHERE day<=? AND (weekly=1 OR day>=?)",
                             last.isoformat(), first.isoformat()):
+            ev["people"] = people_of(ev)
             day = dt.date.fromisoformat(ev["day"])
             if ev["weekly"] and day < first:
                 day += dt.timedelta(((first - day).days + 6) // 7 * 7)
@@ -462,17 +485,18 @@ class Store:
         threading.Thread(target=send, daemon=True).start()
 
     def alert_event(self, values, before):
-        if before and all(before[k] == values[k] for k in ("person", "day", "start", "title")):
-            return
-        row = self.one("SELECT topic FROM people WHERE id=? AND active=1", values["person"])
-        if row and row["topic"]:
-            day = dt.date.fromisoformat(values["day"])
-            when = day.strftime("%a, %b ") + str(day.day)
-            if values["start"]:
-                hour, minute = int(values["start"][:2]), values["start"][3:]
-                when += " at %d:%s%s" % (hour % 12 or 12, minute, "am" if hour < 12 else "pm")
-            self.alert(row["topic"], "Calendar change" if before else "New on your calendar",
-                       values["title"] + "\n" + when)
+        same = before and all(before[k] == values[k] for k in ("day", "start", "finish", "title", "place"))
+        old = people_of(before) if before else []
+        day = dt.date.fromisoformat(values["day"])
+        when = day.strftime("%a, %b ") + str(day.day)
+        if values["start"]:
+            hour, minute = int(values["start"][:2]), values["start"][3:]
+            when += " at %d:%s%s" % (hour % 12 or 12, minute, "am" if hour < 12 else "pm")
+        for pid in people_of(values):
+            row = self.one("SELECT topic FROM people WHERE id=? AND active=1", pid)
+            if row and row["topic"] and not (same and pid in old):
+                self.alert(row["topic"], "Calendar change" if pid in old else "New on your calendar",
+                           "\n".join(x for x in (values["title"], when, values["place"]) if x))
 
     # -- parent actions
     def do_alerts(self, body):
@@ -570,13 +594,20 @@ class Store:
             values = {"title": text(body, "title"), "quarters": whole(body, "stars", 1, 4000)}
             table = "rewards"
         elif kind == "event":
-            start = body.get("start") or None
-            if start is not None and not (isinstance(start, str) and
-                                          re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", start)):
-                raise Bad("That time isn't valid.")
-            person = body.get("person")
+            start, finish = clock_of(body, "start"), clock_of(body, "finish")
+            if finish and not start:
+                raise Bad("Add a start time first.")
+            if finish and finish <= start:
+                raise Bad("The end time has to be after the start.")
+            who = body.get("people")
+            if who is None:
+                who = [body["person"]] if body.get("person") else []
+            if not isinstance(who, list) or len(who) > 30:
+                raise Bad("Pick who it's for.")
+            who = list(dict.fromkeys(self.person(p)["id"] for p in who))
             values = {"title": text(body, "title"), "day": day_of(body.get("day")).isoformat(), "start": start,
-                      "person": self.person(person)["id"] if person else None,
+                      "finish": finish, "person": who[0] if who else None, "who": ",".join(map(str, who)),
+                      "place": extra(body, "place", 120), "notes": extra(body, "notes", 500),
                       "weekly": int(body.get("weekly") is True)}
             table = "events"
             before = self.one("SELECT * FROM events WHERE id=?", body["id"]) if body.get("id") else None
@@ -608,7 +639,10 @@ class Store:
             if kind == "person":
                 self.db.execute("UPDATE chores SET active=0 WHERE person=?", (item,))
                 self.db.execute("DELETE FROM quest_log WHERE person=? AND done=0", (item,))
-                self.db.execute("UPDATE events SET person=NULL WHERE person=?", (item,))
+                for ev in self.rows("SELECT id,person,who FROM events"):
+                    left = [p for p in people_of(ev) if p != item]
+                    self.db.execute("UPDATE events SET person=?, who=? WHERE id=?",
+                                    (left[0] if left else None, ",".join(map(str, left)), ev["id"]))
                 self.db.execute("UPDATE requests SET status='declined' WHERE person=? AND status='pending'", (item,))
         else:
             raise Bad("Unknown item.")

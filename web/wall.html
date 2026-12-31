@@ -49,8 +49,9 @@ nav button[aria-pressed=true],.chip[aria-pressed=true]{background:var(--ink);col
 html:not(.dark) .wx .moon{fill:#7d8db0}
 .today{background:var(--now)}.today .dnum{color:var(--nowink)}
 .other{opacity:.45}
-.ev{border-radius:.9rem;padding:.7rem .8rem;margin-bottom:.7rem;background:var(--tint);border-left:.5rem solid var(--c);font-weight:700;font-size:1.6rem;line-height:1.2;overflow-wrap:anywhere}
+.ev{border-radius:.9rem;padding:.6rem .5rem .6rem .6rem;margin-bottom:.7rem;background:var(--tint);border-left:.5rem solid var(--c);font-weight:700;font-size:1.45rem;line-height:1.2;overflow-wrap:anywhere}
 .ev span{display:block;font-size:1.35rem;font-weight:600;color:var(--soft)}
+.dots{display:flex;gap:.4rem;margin:.4rem 0 .1rem}.dots i{width:1.1rem;height:1.1rem;border-radius:50%}
 .month .ev{font-size:1.2rem;padding:.2rem .5rem;margin-bottom:.3rem;border-left-width:.35rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .month .ev span{display:none}
 #side{display:grid;grid-template-rows:auto minmax(0,1fr);gap:1.4rem;min-height:0;max-height:58vh}
@@ -219,8 +220,10 @@ function draw() {
       el("div", { className: "dnum" }, String(d.getUTCDate())),
       view === "week" && w && el("div", { className: "dwx" }, fc && [wx(fc.code, 1), el("div", {}, deg(fc.high), " ", el("span", {}, deg(fc.low)))]),
       evs.map(function (e) {
-        var c = e.person ? who(e.person).color : dark ? "#8b9ab5" : "#5a6781";
-        return el("div", { className: "ev", style: { "--c": c, "--tint": c + (dark ? "4d" : "1f") } }, el("span", {}, e.start ? clock(e.start) : "All day"), e.title);
+        var c = e.people.length ? who(e.people[0]).color : dark ? "#8b9ab5" : "#5a6781";
+        return el("div", { className: "ev", style: { "--c": c, "--tint": c + (dark ? "4d" : "1f") } }, el("span", {}, times(e)), e.title,
+          view === "week" && e.people.length > 1 && el("div", { className: "dots" }, e.people.map(function (p) { return el("i", { style: { background: who(p).color }, title: who(p).name }); })),
+          view === "week" && e.place && el("span", {}, e.place));
       })));
   }
   $("range").textContent = view === "month" ? MONTHS[month] + " " + (anchor || today()).getUTCFullYear()
