@@ -115,7 +115,8 @@ COLUMNS = [("people", "topic", "TEXT"), ("events", "finish", "TEXT"), ("events",
            ("events", "skips", "TEXT"), ("chores", "alert", "TEXT"), ("chores", "snooze", "TEXT"), ("chores", "alerted", "TEXT"),
            ("events", "private", "INTEGER"), ("events", "remind", "INTEGER"), ("events", "told", "TEXT"),
            ("labels", "banner", "INTEGER"), ("chores", "check_it", "INTEGER"), ("done", "pending", "INTEGER"),
-           ("people", "goal", "INTEGER"), ("people", "cheer", "TEXT"), ("people", "track", "TEXT"), ("quests", "days", "TEXT")]
+           ("people", "goal", "INTEGER"), ("people", "cheer", "TEXT"), ("people", "track", "TEXT"), ("quests", "days", "TEXT"),
+           ("recipes", "category", "TEXT"), ("recipes", "dinner", "INTEGER DEFAULT 1")]
 
 
 def fetch_json(url, body=None):
@@ -861,7 +862,7 @@ class Store:
                 "allQuests": self.rows("SELECT id,title,icon,quarters,kind,team,days FROM quests WHERE active=1 "
                                        "AND NOT (kind='once' AND id IN (SELECT quest FROM quest_log WHERE done=1 AND day<?)) "
                                        "ORDER BY kind,id", today) if parent else [],
-                "recipes": self.rows("SELECT id,title,icon,serves,minutes,(SELECT ROUND(AVG(score),1) FROM ratings WHERE recipe=r.id) AS rating,"
+                "recipes": self.rows("SELECT id,title,icon,serves,minutes,category,dinner,(SELECT ROUND(AVG(score),1) FROM ratings WHERE recipe=r.id) AS rating,"
                                      "(SELECT MAX(day) FROM meals WHERE recipe=r.id AND day<=?) AS last FROM recipes r "
                                      "WHERE active=1 ORDER BY title COLLATE NOCASE", today),
                 "effects": self.get("effects") != "0", "backdrop": self.get("backdrop") != "0",
@@ -1301,11 +1302,11 @@ class Store:
         items = []
         for r in self.rows("SELECT ingredients FROM recipes WHERE id IN (SELECT recipe FROM meals WHERE day BETWEEN ? AND ?)",
                            first.isoformat(), (first + dt.timedelta(6)).isoformat()):
-            items += [x.strip() for x in (r["ingredients"] or "").split("\n") if x.strip()]
+            items += [x.strip() for x in (r["ingredients"] or "").split("\n") if x.strip() and not x.strip().endswith(":")]  # "Sauce:" is a heading
         items = [i for i in items if not any(re.search(r"\b%s\b" % re.escape(h), i.lower()) for h in have)]
         if not items:
             return {"added": 0}
-        return self.do_shop_many({"items": items[:100]})
+        return self.do_shop_many({"items": items[:300]})
 
     def do_rate(self, body):
         recipe = self.one("SELECT id FROM recipes WHERE id=? AND active=1", body.get("recipe"))
@@ -1746,7 +1747,7 @@ class Store:
     def do_shop_many(self, body):
         """Adds a recipe's ingredients, skipping what's already on the list."""
         items = body.get("items")
-        if not isinstance(items, list) or not 0 < len(items) <= 100 or not all(isinstance(i, str) for i in items):
+        if not isinstance(items, list) or not 0 < len(items) <= 300 or not all(isinstance(i, str) for i in items):
             raise Bad("Nothing to add.")
         have = {r["title"].lower() for r in self.rows("SELECT title FROM shopping WHERE done=0")}
         added = 0
@@ -2029,7 +2030,11 @@ class Store:
             if link and not re.match(r"https?://", link):
                 raise Bad("The link should start with https://")
             values = {"title": text(body, "title"), "icon": extra(body, "icon", 40), "link": link,
-                      "ingredients": extra(body, "ingredients", 4000), "steps": extra(body, "steps", 8000)}
+                      "ingredients": extra(body, "ingredients", 4000), "steps": extra(body, "steps", 8000),
+                      "category": extra(body, "category", 30), "dinner": int(body.get("dinner") is not False)}
+            same = values["category"] and self.one("SELECT category FROM recipes WHERE active=1 AND LOWER(category)=LOWER(?)", values["category"])
+            if same:
+                values["category"] = same["category"]  # "desserts" joins "Desserts"
             for key, most in (("serves", 100), ("minutes", 2880)):
                 values[key] = whole(body, key, 1, most) if body.get(key) is not None else None
             table = "recipes"
@@ -2198,6 +2203,24 @@ class Store:
             self.quiet = False
         return {"events": len(data.get("events", [])), "chores": len(data.get("chores", [])), "quests": len(data.get("quests", []))}
 
+    def do_recipes_in(self, body):
+        """Adds recipes from a file. Nothing already here is changed, and names already here are skipped."""
+        some = body.get("recipes")
+        if not isinstance(some, list) or not 0 < len(some) <= 2000 or not all(isinstance(r, dict) for r in some):
+            raise Bad("There are no recipes in that file.")
+        have = {r["title"].strip().lower() for r in self.rows("SELECT title FROM recipes WHERE active=1")}
+        added = 0
+        for r in some:
+            name = text(r, "title").lower()
+            if name not in have:
+                try:
+                    self.do_save(dict(r, kind="recipe", id=None))
+                except Bad as err:
+                    raise Bad("%s: %s Nothing was added." % (r["title"], err))
+                have.add(name)
+                added += 1
+        return {"added": added, "skipped": len(some) - added}
+
     # -- backups
     def backup(self, label):
         folder = os.path.join(self.folder, "backups")
@@ -2232,7 +2255,7 @@ OPEN = {"setup", "login", "toggle", "request", "quest", "timer_add", "timer_stop
         "home_press"}
 PARENT = {"decide", "adjust", "ledger", "save", "delete", "reset", "alerts", "alert_test", "options", "place",
           "place_set", "set_pin", "logout", "photo", "skip_day", "check", "album_add", "album_delete", "mail_set", "found_done", "home_set",
-          "home_list", "home_items", "track", "home_here", "recipe_link", "bring_in"}
+          "home_list", "home_items", "track", "home_here", "recipe_link", "bring_in", "recipes_in"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -2307,7 +2330,7 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             size = -1
-        if not 0 <= size <= {"/api/photo": 90000, "/api/album_add": 4000000, "/api/bring_in": 1000000}.get(self.path, 40000):
+        if not 0 <= size <= {"/api/photo": 90000, "/api/album_add": 4000000, "/api/bring_in": 1000000, "/api/recipes_in": 1000000}.get(self.path, 40000):
             self.close_connection = True
             return self.reply(413, {"error": "Too large"})
         raw = self.rfile.read(size)

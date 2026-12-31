@@ -65,7 +65,7 @@ function editMeal(day, slot, m) {
       if (!v.recipe && !v.title.trim()) return toast("Pick a recipe or type a meal.");
       act("meal_set", { day: day, slot: slot, recipe: v.title.trim() ? null : v.recipe, title: v.title.trim() || null, start: v.start || null }, "Saved.");
     }, m.title && function () { act("meal_set", { day: day, slot: slot }, "Removed."); });
-  if (S.recipes.length > 1) app.append(wide("🎲 Pick one for us", function () { var pick = document.getElementById("f-recipe"); pick.value = String(pickDinner(S.recipes, S.now, +pick.value).id); document.getElementById("f-title").value = ""; }), note("Favorites with higher ratings come up more. Recent meals sit out for a week."));
+  if (dinners(S.recipes).length > 1) app.append(wide("🎲 Pick one for us", function () { var pick = document.getElementById("f-recipe"); pick.value = String(pickDinner(S.recipes, S.now, +pick.value).id); document.getElementById("f-title").value = ""; }), note("Favorites with higher ratings come up more. Recent meals sit out for a week."));
 }
 function recipeLink() {
   form("Recipe from a web page", [{ key: "url", label: "Paste the recipe's address", type: "url", value: "" }], function (v) {
@@ -368,11 +368,24 @@ function drawBring() {
     r.onload = function () {
       var d; try { d = JSON.parse(r.result); } catch (e) { d = null; }
       if (!d || d.familywall !== 1) return toast("That isn't a Family Wall data file.");
+      if (Array.isArray(d.recipes) && d.recipes.length && !d.people) return previewRecipes(d.recipes);
+      if (!Array.isArray(d.people) || !d.events || !d.chores || !d.quests) return toast("That file is missing something.");
       previewBring(d);
     };
     if (file.files[0]) r.readAsText(file.files[0]);
   } });
-  show(el("h1", {}, "Bring in your data"), note("Pick a Family Wall data file. You'll see what's in it before anything changes. The file stays on your own server."), file, wide("Pick the file", function () { file.click(); }, { className: "wide main" }));
+  show(el("h1", {}, "Bring in your data"), note("Pick a Family Wall data file, or a recipes file. You'll see what's in it before anything changes. The file stays on your own server."), file, wide("Pick the file", function () { file.click(); }, { className: "wide main" }));
+}
+function previewRecipes(all) {
+  editing = true;
+  var have = S.recipes.map(function (r) { return r.title.trim().toLowerCase(); }), fresh = all.filter(function (r) { return have.indexOf(String(r.title).trim().toLowerCase()) < 0; }), some = fresh.length < all.length ? all.length - fresh.length : 0;
+  show(el("h1", {}, fresh.length ? "Ready to add " + fresh.length + (fresh.length === 1 ? " recipe" : " recipes") : "You already have all of these"),
+    el("div", { className: "card" }, groupsOf(fresh).map(function (g) { return el("p", {}, el("b", {}, String(fresh.filter(function (r) { return r.category === g; }).length)), " " + g); }), some > 0 && el("p", { className: "sub" }, some + " you already have will be skipped.")),
+    note("This only adds recipes. Nothing else on your wall changes."),
+    el("div", { className: "acts" }, el("button", { className: "lit", onclick: back }, "Cancel"), fresh.length > 0 && el("button", { className: "main", onclick: function (e) {
+      e.target.disabled = true;
+      api("recipes_in", { recipes: all }).then(function (d) { editing = false; seen = ""; return load().then(function () { openTab("recipes"); toast("Added " + d.added + (d.added === 1 ? " recipe." : " recipes.")); }); }).catch(function (x) { e.target.disabled = false; oops(x); });
+    } }, "Add them")));
 }
 function previewBring(d) {
   var sure = false;
@@ -390,7 +403,7 @@ function previewBring(d) {
 function connections() {
   function row(pic, name, sub, to) { return el("button", { className: "item row", onclick: jump(to) }, el("span", { className: "emo2" }, pic), el("span", { className: "grow" }, name, el("div", { className: "sub" }, sub)), "›"); }
   return [row("📅", "Google, Apple and other calendars", S.feeds.length ? S.feeds.length + " connected" : "Not set up", "sync"), row("✉️", "Events from email", S.mail.on ? S.mail.user : "Not set up", "mail"), row("🚗", "On the way home", Object.keys(S.tracking).length ? "On" : "Not set up", "arrive"),
-    row("💡", "Smart home and livestock water", S.home ? S.home.items.length + " showing" : "Not set up", "house"), row("🎒", "School days and early dismissal", "Add them to the calendar", "school"), row("🖼️", "Photo slideshow", S.album.length + (S.album.length === 1 ? " photo" : " photos"), "photos"), row("🔳", "Chore codes to print", "Scan one to check off a chore", "codes"), row("📥", "Bring in your data", "From a Family Wall data file", "bring"),
+    row("💡", "Smart home and livestock water", S.home ? S.home.items.length + " showing" : "Not set up", "house"), row("🎒", "School days and early dismissal", "Add them to the calendar", "school"), row("🖼️", "Photo slideshow", S.album.length + (S.album.length === 1 ? " photo" : " photos"), "photos"), row("🔳", "Chore codes to print", "Scan one to check off a chore", "codes"), row("📥", "Bring in your data", "Your calendar and chores, or your recipes, from a file", "bring"),
     el("label", { className: "check" }, el("input", { type: "checkbox", id: "tell", checked: S.tellDone, onchange: function (e) { act("options", { tellDone: e.target.checked ? 1 : 0 }, "Saved."); } }), "Tell parents' phones each time a kid finishes a chore")];
 }
 var MORE = { checks: drawChecks, meals: drawMeals, pantry: drawPantry, notes: drawNotes, lists: drawLists, remind: drawReminders, photos: drawPhotos, house: drawHouse, sync: drawSync, mail: drawMail, arrive: drawArrive, codes: drawCodes, badges: drawBadges, school: drawSchool, bring: drawBring };

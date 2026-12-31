@@ -38,7 +38,7 @@ function mealsSheet() {
     return el("button", { onclick: function () { open(function () { return mealSheet(iso); }); } }, el("b", {}, dayName(iso)), el("span", { className: "emo" }, d ? (r && r.icon) || "🍽️" : "➕"), el("span", { className: "t" }, d ? d.title : "Pick dinner",
       el("small", {}, list.filter(function (m) { return m !== d; }).map(function (m) { return tidy(m.slot) + ": " + m.title; }).concat(d && d.start ? ["Start at " + clock(d.start)] : []).join(" · "))));
   })), use.length > 0 && el("p", { style: { margin: 0 } }, "Use these up: " + use.map(function (p) { return p.title + " (" + useBy(p).toLowerCase() + ")"; }).slice(0, 5).join(", ")),
-    S.recipes.length > 1 && el("button", { className: "big", style: { "--c": "#7a5bc7", margin: 0 }, onclick: function () { open(wheelSheet); } }, "🎡 Spin the dinner wheel")];
+    dinners(S.recipes).length > 1 && el("button", { className: "big", style: { "--c": "#7a5bc7", margin: 0 }, onclick: function () { open(wheelSheet); } }, "🎡 Spin the dinner wheel")];
 }
 mealsSheet.full = true;
 function setDinner(iso, r) { send("meal_set", { day: iso, slot: "dinner", recipe: r && r.id }).then(function () { open(mealsSheet); toast(r ? r.title + " for " + dayName(iso).toLowerCase().replace(/^./, function (x) { return iso === S.now.slice(0, 10) ? x : x.toUpperCase(); }) + "." : "Cleared."); }).catch(oops); }
@@ -46,16 +46,16 @@ function mealSheet(iso) {
   var list = mealsOn(iso), d = list.find(function (m) { return m.slot === "dinner"; });
   return [el("h2", {}, dayName(iso) + "'s dinner"), el("p", {}, d ? d.title + (d.start ? ", start at " + clock(d.start) : "") : "Nothing picked yet. Choose a recipe, or type anything on your phone."),
     d && el("div", { className: "chips" }, d.recipe && S.recipes.some(function (r) { return r.id === d.recipe; }) && chip("Open recipe", function () { openRecipe(d.recipe); }), chip("Clear", function () { setDinner(iso, null); })),
-    S.recipes.length ? el("div", { className: "rgrid", style: { "margin-top": "1.4rem", "max-height": "50vh" } }, S.recipes.map(function (r) { return el("button", { className: "rcard", onclick: function () { setDinner(iso, r); } }, el("span", { className: "emo" }, r.icon || "🍲"), r.title, r.rating ? el("small", {}, "★ " + r.rating + " of 10") : ""); })) : el("p", {}, "Add recipes on your phone to pick from them here."),
+    groupChips(), S.recipes.length ? el("div", { className: "rgrid", style: { "margin-top": "1.4rem", "max-height": "50vh" } }, (group ? inGroup() : dinners(S.recipes)).map(function (r) { return el("button", { className: "rcard", onclick: function () { setDinner(iso, r); } }, el("span", { className: "emo" }, r.icon || "🍲"), r.title, r.rating ? el("small", {}, "★ " + r.rating + " of 10") : ""); })) : el("p", {}, "Add recipes on your phone to pick from them here."),
     el("button", { className: "big plain", onclick: function () { open(mealsSheet); } }, "See the week")];
 }
 /* A wheel of up to ten dinners. Where it lands was chosen first, with favorites more likely. */
 var wheel = null;
 function wheelSheet() {
   if (!wheel || !wheel.busy && !wheel.won) {
-    var pool = S.recipes.slice(), some = [], win = pickDinner(pool, S.now);
+    var pool = dinners(S.recipes).slice(), size = pool.length, some = [], win = pickDinner(pool, S.now);
     some.push(win);
-    while (some.length < Math.min(10, S.recipes.length)) { pool = pool.filter(function (r) { return some.indexOf(r) < 0; }); some.push(pool[Math.floor(Math.random() * pool.length)]); }
+    while (some.length < Math.min(10, size)) { pool = pool.filter(function (r) { return some.indexOf(r) < 0; }); some.push(pool[Math.floor(Math.random() * pool.length)]); }
     some.sort(function () { return Math.random() - .5; });
     wheel = { some: some, win: win, at: 0, busy: false, won: false };
   }

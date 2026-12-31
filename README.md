@@ -28,6 +28,12 @@ wall and phones by themselves. If it fails its tests or won't start, the old ver
 Anyone who can push to this repository can change what runs on your wall, so protect that GitHub account.
 Never commit family data. It lives only on the server.
 
+## Add many recipes at once
+
+On the phone page: Settings, Bring in your data. A file like `{"familywall": 1, "recipes": [{"title": "Pancakes", "icon": "🥞", "category": "Breakfast",
+"dinner": false, "ingredients": "2 cups flour\n2 eggs", "steps": "Mix.\nCook."}]}` only adds. Names already there are skipped. A line ending in a
+colon, like `Sauce:`, shows as a heading. `serves`, `minutes` and `link` are optional.
+
 ## Bring in a family's own data
 
 On the phone page: Settings, Bring in your data. It takes a JSON file with people, events, chores and up-for-grabs tasks, shows what's

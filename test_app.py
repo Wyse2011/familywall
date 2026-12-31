@@ -593,6 +593,24 @@ END:VCALENDAR
                 s.do_bring_in({"data": bad})
         self.assertEqual(len(self.state()["chores"]), 2)  # nothing changed
 
+    def test_adding_many_recipes_from_a_file(self):
+        s = self.s
+        before = [r["title"] for r in self.state()["recipes"]]
+        some = [{"title": "Fudge", "category": "Desserts", "dinner": False, "ingredients": "Base:\n2 cups chips\nTopping:\nNuts"}, {"title": "Chili", "category": "Crockpot"},
+                {"title": " fudge "}, {"title": "Pie", "category": "desserts"}]
+        with s.db:
+            self.assertEqual(s.do_recipes_in({"recipes": some}), {"added": 3, "skipped": 1})
+            self.assertEqual(s.do_recipes_in({"recipes": some})["added"], 0)
+        got = {r["title"]: (r["category"], r["dinner"]) for r in self.state()["recipes"]}
+        self.assertEqual((got["Fudge"], got["Chili"], got["Pie"], len(got)), (("Desserts", 0), ("Crockpot", 1), ("Desserts", 1), len(before) + 3))
+        with self.assertRaises(server.Bad):
+            with s.db:
+                s.do_recipes_in({"recipes": [{"title": "Good"}, {"title": "Bad", "link": "ftp://x"}]})
+        self.assertNotIn("Good", [r["title"] for r in self.state()["recipes"]])
+        s.do_meal_set({"day": DAY.isoformat(), "slot": "dinner", "recipe": next(r["id"] for r in self.state()["recipes"] if r["title"] == "Fudge")})
+        s.do_meals_shop({"from": DAY.isoformat()})
+        self.assertFalse({"Base:", "Topping:"} & {i["title"] for i in self.state()["shopping"]})
+
     def test_early_dismissal_banner(self):
         label = next(n["id"] for n in self.state()["labels"] if n["banner"])
         tomorrow = (DAY + dt.timedelta(1)).isoformat()

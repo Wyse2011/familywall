@@ -865,31 +865,37 @@ function editTask(c) {
   render();
 }
 /* ---- Recipes ---- */
-var hunt = "";
+var hunt = "", group = "";
 function drawRecipes() {
   var list = el("div", { className: "hub" }), box = el("input", { type: "search", value: hunt, placeholder: "Search recipes", "aria-label": "Search recipes", oninput: function () { hunt = box.value; fill(); } });
+  var groups = groupsOf(S.recipes), pick;
+  if (groups.indexOf(group) < 0) group = "";
+  pick = groups.length > 0 && el("select", { "aria-label": "Which recipes", style: { "margin-top": "8px" }, onchange: function () { group = pick.value; fill(); } }, [["", "All " + S.recipes.length + " recipes"]].concat(groups.map(function (g) { return [g, g + " (" + S.recipes.filter(function (r) { return r.category === g; }).length + ")"]; })).map(function (o) { return el("option", { value: o[0] }, o[1]); }));
+  if (pick) pick.value = group;
   function fill() {
-    var some = S.recipes.filter(function (r) { return r.title.toLowerCase().indexOf(hunt.trim().toLowerCase()) >= 0; });
+    var some = S.recipes.filter(function (r) { return (!group || r.category === group) && r.title.toLowerCase().indexOf(hunt.trim().toLowerCase()) >= 0; });
     list.replaceChildren.apply(list, some.map(function (r) { return el("button", { onclick: function () { openRecipe(r.id); } }, el("span", { className: "emo" }, r.icon || "🍲"), r.title, el("span", { className: "sub" }, about(r))); }));
     none.hidden = some.length > 0;
   }
   var none = el("p", { className: "sub" }, S.recipes.length ? "Nothing matches." : "No recipes yet. Tap + to add your first one.");
-  show(el("h1", {}, "Recipes"), S.recipes.length > 5 && box, none, el("div", { style: { height: "12px" } }), list);
+  show(el("h1", {}, "Recipes"), S.recipes.length > 5 && box, pick, none, el("div", { style: { height: "12px" } }), list);
   fill();
 }
 function openRecipe(id) { api("recipe", { id: id }).then(function (d) { showRecipe(d.recipe); }).catch(oops); }
 function showRecipe(r) {
   editing = true;
-  var have = {}, items = lines(r.ingredients), add = el("button", { style: { "margin-top": "8px", width: "100%", background: "var(--page)" }, onclick: function () {
+  var have = {}, items = lines(r.ingredients).filter(function (x) { return !isHead(x); }), add = el("button", { style: { "margin-top": "8px", width: "100%", background: "var(--page)" }, onclick: function () {
     api("shop_many", { items: items.filter(function (x, i) { return !have[i]; }) }).then(function (d) { toast(d.added ? "Added " + d.added + " to shopping." : "They're already on the list."); }).catch(oops);
   } });
   function label() { var n = items.filter(function (x, i) { return !have[i]; }).length; add.hidden = !n; add.textContent = "Add " + n + (n === 1 ? " item" : " items") + " to shopping"; }
   show(el("div", { className: "row", style: { margin: "4px 0 12px" } }, el("span", { className: "emo", style: { "font-size": "44px" } }, r.icon || "🍲"), el("div", { className: "grow" }, el("h1", { style: { margin: 0 } }, r.title), el("div", { className: "sub" }, about(r)))),
-    items.length > 0 && el("div", { className: "card" }, el("b", {}, "Ingredients"), el("p", { className: "sub" }, "Check off what you already have."), items.map(function (x, i) {
-      var t = el("input", { type: "checkbox", onchange: function () { have[i] = t.checked; label(); } });
+    items.length > 0 && el("div", { className: "card" }, el("b", {}, "Ingredients"), el("p", { className: "sub" }, "Check off what you already have."), numbered(r.ingredients).map(function (line) {
+      var x = line.text, i = line.n - 1, t;
+      if (line.head) return el("b", { style: { display: "block", "margin-top": "12px" } }, x.slice(0, -1));
+      t = el("input", { type: "checkbox", onchange: function () { have[i] = t.checked; label(); } });
       return el("label", { className: "check", style: { margin: 0, "font-weight": 500, "font-size": "16px" } }, t, el("span", {}, x));
     }), add),
-    lines(r.steps).length > 0 && el("div", { className: "card" }, el("b", {}, "Steps"), lines(r.steps).map(function (x, i) { return el("div", { className: "row", style: { "align-items": "flex-start", "margin-top": "12px" } }, el("b", { className: "num" }, String(i + 1)), el("span", { className: "grow" }, x)); })),
+    lines(r.steps).length > 0 && el("div", { className: "card" }, el("b", {}, "Steps"), numbered(r.steps).map(function (x) { return x.head ? el("b", { style: { display: "block", "margin-top": "16px" } }, x.text.slice(0, -1)) : el("div", { className: "row", style: { "align-items": "flex-start", "margin-top": "12px" } }, el("b", { className: "num" }, String(x.n)), el("span", { className: "grow" }, x.text)); })),
     r.link && /^https?:/.test(r.link) && el("a", { className: "linkbtn", href: r.link, target: "_blank", rel: "noopener noreferrer" }, "Open the original recipe"), rateBox(r),
     el("div", { className: "acts" }, el("button", { style: { background: "var(--card)" }, onclick: function () { editRecipe(r); } }, "Edit"), el("button", { className: "main", onclick: back }, "Done")));
   label();
@@ -897,10 +903,11 @@ function showRecipe(r) {
 function editRecipe(r) {
   r = r || {};
   form(r.id ? "Edit recipe" : "New recipe", [{ key: "title", label: "Name", value: r.title || "" }, { key: "icon", label: "Emoji (optional)", value: r.icon || "" },
+    { key: "category", label: "Group (optional), like Desserts or Crockpot", value: r.category || (r.id ? "" : group) }, { key: "dinner", label: "Good for dinner (can come up on the dinner wheel)", type: "check", value: r.dinner !== 0 },
     { key: "minutes", label: "Minutes to make (optional)", type: "count", value: r.minutes || "" }, { key: "serves", label: "Serves (optional)", type: "count", value: r.serves || "" },
     { key: "ingredients", label: "Ingredients, one per line", type: "area", value: r.ingredients || "" }, { key: "steps", label: "Steps, one per line", type: "area", value: r.steps || "" },
     { key: "link", label: "Link to the original (optional)", type: "url", value: r.link || "" }], saver("recipe", r.id), remover("recipe", r.id));
-  if (!r.id && !r.title) app.insertBefore(el("button", { className: "wide", style: { margin: "0 0 12px" }, onclick: recipeLink }, "Get it from a web page"), app.children[1]);
+  if (!r.id && !r.title) app.insertBefore(el("button", { className: "wide", style: { margin: "0 0 12px" }, onclick: recipeLink }, "Get it from a web page"), app.children[1]), app.insertBefore(el("button", { className: "wide", style: { margin: "0 0 12px" }, onclick: jump("bring") }, "Add many from a file"), app.children[2]);
   ["ingredients", "steps"].forEach(function (k) { document.getElementById("f-" + k).style.minHeight = "170px"; });
 }
 function drawShop() {

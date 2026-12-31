@@ -151,9 +151,19 @@ function lines(s) { return (s || "").split(/\n+/).map(function (x) { return x.tr
 function about(r) { return [r.minutes && (r.minutes < 60 ? r.minutes + " min" : Math.floor(r.minutes / 60) + " hr" + (r.minutes % 60 ? " " + r.minutes % 60 + " min" : "")), r.serves && "serves " + r.serves].filter(Boolean).join(" · "); }
 /* "Bake for 25 to 30 minutes" -> 25 minutes, for the timer button beside a step. */
 function stepTime(s) {
-  var m = /(\d+)(?:\s*(?:-|–|to)\s*\d+)?\s*(minutes?|mins?|hours?|hrs?)\b/i.exec(s), n = m && +m[1] * (/^h/i.test(m[2]) ? 60 : 1);
+  var one = "\\d+[- ]\\d+/\\d+|\\d+/\\d+|\\d+(?:\\.\\d+)?", m = new RegExp("(?:^|[^\\d./])(" + one + ")(?:\\s*(?:-|–|to)\\s*(?:" + one + "))?\\s*(minutes?|mins?|hours?|hrs?)\\b", "i").exec(s);
+  if (!m) return 0;
+  var n = m[1].split(/[- ]/).reduce(function (sum, x) { var f = x.split("/"); return sum + (f[1] ? f[0] / f[1] : +x); }, 0) * (/^h/i.test(m[2]) ? 60 : 1);
+  n = Math.round(n);
   return n && n <= 1440 ? n : 0;
 }
+/* "Sauce:" on a line by itself is a heading, not something to buy or do. */
+function isHead(x) { return /:$/.test(x); }
+/* Lines with their headings left alone: gives each real line its own number. */
+function numbered(s) { var n = 0; return lines(s).map(function (x) { return { text: x, head: isHead(x), n: isHead(x) ? 0 : ++n }; }); }
+/* Recipe groups, like Desserts, in ABC order. */
+function groupsOf(recipes) { return recipes.map(function (r) { return r.category; }).filter(function (c, i, all) { return c && all.indexOf(c) === i; }).sort(); }
+function dinners(recipes) { var some = recipes.filter(function (r) { return r.dinner !== 0; }); return some.length ? some : recipes; }
 
 /* Stars each when several kids share. Matches the server: rounds up to a quarter star. */
 function shareOf(q, n) { return Math.ceil(q / n); }
@@ -252,6 +262,7 @@ function listen(got) {
 
 /* Picks a dinner: better-rated recipes come up more often, and nothing from the last week if there's enough else. */
 function pickDinner(recipes, today, skip) {
+  recipes = dinners(recipes);
   var fresh = recipes.filter(function (r) { return r.id !== skip && (!r.last || (parseDay(today) - parseDay(r.last)) / 864e5 > 6); });
   var pool = fresh.length ? fresh : recipes.filter(function (r) { return r.id !== skip; });
   if (!pool.length) pool = recipes;

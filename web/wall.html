@@ -163,7 +163,7 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
 .rgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:1.2rem;overflow-y:auto;flex:1 1 0!important;align-content:start}
 .rcard{background:var(--page);border-radius:1.8rem;padding:1.8rem 1rem;text-align:center;font-weight:700;font-size:2.1rem;line-height:1.2}.rcard .emo{display:block;font-size:6rem;margin-bottom:.6rem}.rcard small{display:block;color:var(--soft);font-size:1.6rem;font-weight:600;margin-top:.3rem}
 .big1{font-size:7rem}.cook{flex:1 1 0!important;overflow-y:auto}.cook .tick{color:var(--sky);font-weight:800}.cook .done .tick{color:#fff}.cook .chore{align-items:flex-start}.cook .t{align-self:center}
-.step .chip{margin:0 0 1rem 6.2rem}.step.done .t{text-decoration:line-through;color:var(--soft)}.step.done .tick{background:var(--sky);color:#fff}
+.cook h4{margin:1.6rem 0 .6rem;font-size:2.2rem}.step .chip{margin:0 0 1rem 6.2rem}.step.done .t{text-decoration:line-through;color:var(--soft)}.step.done .tick{background:var(--sky);color:#fff}
 .panel.full{width:100%;height:100%;max-height:none;display:flex;flex-direction:column;gap:1.4rem}
 .full>*{flex:none}.full .facts{margin:0}.full .close{margin:0}
 .skyhead{display:flex;align-items:center;gap:1.6rem}.skyhead>.wx{width:9rem;height:9rem;flex:none}.skyhead>div:nth-child(2){flex:1}.skyhead h2{font-size:3.6rem}.skyhead p{margin:.2rem 0 0;font-size:2rem}
@@ -555,8 +555,17 @@ function openEvent(e) {
   });
 }
 /* Recipes */
+var group = "";
+/* Buttons for each group of recipes. The recipe screen starts on all of them. */
+function groupChips() {
+  var groups = groupsOf(S.recipes);
+  if (groups.indexOf(group) < 0) group = "";
+  function one(g, name) { return chip(name, function () { group = g; redrawSheet(); var grid = document.querySelector(".rgrid"); if (grid) grid.scrollTop = 0; }, group === g); }
+  return groups.length > 0 && el("div", { className: "chips", style: { "margin-bottom": "1.4rem" } }, one("", "All"), groups.map(function (g) { return one(g, g); }));
+}
+function inGroup() { return S.recipes.filter(function (r) { return !group || r.category === group; }); }
 function recipesSheet() {
-  return [el("h2", {}, "Recipes"), S.recipes.length ? el("div", { className: "rgrid" }, S.recipes.map(function (r) {
+  return [el("h2", {}, "Recipes"), groupChips(), S.recipes.length ? el("div", { className: "rgrid" }, inGroup().map(function (r) {
     return el("button", { className: "rcard", onclick: function () { api("recipe", { id: r.id }).then(function (d) { cook(d.recipe); }).catch(oops); } }, el("span", { className: "emo" }, r.icon || "🍲"), r.title, el("small", {}, about(r)));
   })) : el("p", {}, "No recipes yet. Add them on your phone under Recipes.")];
 }
@@ -565,14 +574,18 @@ recipesSheet.full = true;
 function cook(r) {
   var have = {}, did = {};
   function page() {
-    var need = lines(r.ingredients).filter(function (x, i) { return !have[i]; });
+    var rows = numbered(r.ingredients), real = rows.filter(function (x) { return !x.head; }), need = real.filter(function (x) { return !have[x.n]; }).map(function (x) { return x.text; });
     return [el("div", { className: "skyhead" }, el("span", { className: "emo big1" }, r.icon || "🍲"), el("div", {}, el("h2", {}, r.title), el("p", {}, about(r))), el("button", { className: "chip", onclick: function () { open(recipesSheet); } }, "All recipes")),
-      el("div", { className: "cook" }, el("h3", {}, "Ingredients"), lines(r.ingredients).map(function (x, i) {
+      el("div", { className: "cook" }, rows.length > 0 && el("h3", {}, "Ingredients"), rows.map(function (row) {
+        var x = row.text, i = row.n;
+        if (row.head) return el("h4", {}, x.slice(0, -1));
         return el("button", { className: "chore" + (have[i] ? " done" : ""), "aria-pressed": !!have[i], onclick: function () { have[i] = !have[i]; redrawSheet(); } }, el("span", { className: "tick" }, have[i] ? "✓" : ""), el("span", { className: "t" }, x));
-      }), need.length > 0 && el("button", { className: "big plain", onclick: function () { send("shop_many", { items: need }).then(function () { toast("Added to the shopping list."); }).catch(oops); } }, need.length === lines(r.ingredients).length ? "Add all to the shopping list" : "Add the " + need.length + " unchecked to the shopping list"),
-        el("h3", {}, "Steps"), lines(r.steps).map(function (x, i) {
+      }), need.length > 0 && el("button", { className: "big plain", onclick: function () { send("shop_many", { items: need }).then(function () { toast("Added to the shopping list."); }).catch(oops); } }, need.length === real.length ? "Add all to the shopping list" : "Add the " + need.length + " unchecked to the shopping list"),
+        lines(r.steps).length > 0 && el("h3", {}, "Steps"), numbered(r.steps).map(function (row) {
+          var x = row.text, i = row.n;
+          if (row.head) return el("h4", {}, x.slice(0, -1));
           var min = stepTime(x);
-          return el("div", { className: "step" + (did[i] ? " done" : "") }, el("button", { className: "chore", "aria-pressed": !!did[i], onclick: function () { did[i] = !did[i]; redrawSheet(); } }, el("span", { className: "tick" }, did[i] ? "✓" : String(i + 1)), el("span", { className: "t" }, x)),
+          return el("div", { className: "step" + (did[i] ? " done" : "") }, el("button", { className: "chore", "aria-pressed": !!did[i], onclick: function () { did[i] = !did[i]; redrawSheet(); } }, el("span", { className: "tick" }, did[i] ? "✓" : String(i)), el("span", { className: "t" }, x)),
             min > 0 && el("button", { className: "chip", onclick: function () { send("timer_add", { name: r.title.slice(0, 30), seconds: min * 60 }).then(function () { toast(min + " minute timer started."); }).catch(oops); } }, "Start " + (min < 60 ? min + " min" : min / 60 + " hr") + " timer"));
         }))];
   }
