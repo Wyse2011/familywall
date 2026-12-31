@@ -121,7 +121,8 @@ COLUMNS = [("people", "topic", "TEXT"), ("events", "finish", "TEXT"), ("events",
            ("events", "private", "INTEGER"), ("events", "remind", "INTEGER"), ("events", "told", "TEXT"),
            ("labels", "banner", "INTEGER"), ("chores", "check_it", "INTEGER"), ("done", "pending", "INTEGER"),
            ("people", "goal", "INTEGER"), ("people", "cheer", "TEXT"), ("people", "track", "TEXT"), ("quests", "days", "TEXT"),
-           ("recipes", "category", "TEXT"), ("recipes", "dinner", "INTEGER DEFAULT 1")]
+           ("recipes", "category", "TEXT"), ("recipes", "dinner", "INTEGER DEFAULT 1"),
+           ("events", "family", "INTEGER")]
 
 
 def fetch_json(url, body=None):
@@ -780,9 +781,12 @@ class Store:
                 out.append(dict(ev, on=day.isoformat()))
         return sorted(out, key=lambda e: (e["on"], e["start"] or "", e["title"]))
 
-    @staticmethod
-    def ready(ev):
-        ev["people"] = people_of(ev)
+    def ready(self, ev):
+        """Everyone together counts as the family. A family event keeps including everyone, even people added later."""
+        ev["people"], all_of_us = people_of(ev), [p["id"] for p in self.rows("SELECT id FROM people WHERE active=1 ORDER BY id")]
+        ev["family"] = len(all_of_us) > 1 and (bool(ev.get("family")) or set(ev["people"]) >= set(all_of_us))
+        if ev["family"]:
+            ev["people"] = all_of_us
         ev["labels"] = [int(n) for n in (ev["labels"] or "").split(",") if n]
         return ev
 
@@ -795,6 +799,10 @@ class Store:
         for day in event_days(ev, day):
             pass  # only a series that has ended gets here
         return day
+
+    def family_face(self):
+        """The color and picture for things the whole family does together. Looks like a person to the pages, with id 0."""
+        return {"id": 0, "name": "Family", "color": self.get("familyColor") or "#d9861a", "photo": (self.get("familyPhoto") or "")[:8] or None}
 
     def countdowns(self, today, me=None):
         out = []
@@ -876,7 +884,7 @@ class Store:
                            for t in self.rows("SELECT * FROM timers WHERE ends>? ORDER BY ends", time.time() - 600)],
                 "shopping": self.rows("SELECT id,title,done FROM shopping ORDER BY done,id"),
                 "weather": self.weather, "town": json.loads(self.get("place") or "{}").get("name"),
-                "weatherFailed": self.weather_failed, "family": self.get("familyName") or "Our family", "theme": self.get("theme") or "auto", "randomCount": self.random_count(),
+                "weatherFailed": self.weather_failed, "family": self.get("familyName") or "Our family", "familyFace": self.family_face(), "theme": self.get("theme") or "auto", "randomCount": self.random_count(),
                 "version": self.version, "release": self.release,
                 "pinSet": self.get("pin") is not None or any(p["hasPin"] for p in people if not p["kid"]),
                 "parent": bool(parent), "me": parent["id"] if isinstance(parent, dict) else None}
@@ -942,7 +950,7 @@ class Store:
         today = now.date().isoformat()
         kids = self.rows("SELECT id,name,color,substr(photo,1,8) AS photo,pin IS NOT NULL AS hasPin FROM people WHERE active=1 AND kid=1 ORDER BY id")
         out = {"now": now.isoformat(timespec="seconds"), "version": self.version, "theme": self.get("theme") or "auto", "weather": self.weather,
-               "family": self.get("familyName") or "Our family", "kids": kids, "kid": None}
+               "family": self.get("familyName") or "Our family", "familyFace": self.family_face(), "kids": kids, "kid": None}
         if not kid:
             return out
         chores = [self.task(c, now.date()) for c in self.rows("SELECT * FROM chores WHERE active=1 AND person=? ORDER BY id", kid["id"])]
@@ -1214,7 +1222,7 @@ class Store:
                 self.ready(ev)
             if label and label not in ev["labels"]:
                 continue
-            about = " ".join([ev["title"], ev["place"] or "", ev["notes"] or ""] + [people.get(p, "") for p in ev["people"]]
+            about = " ".join([ev["title"], ev["place"] or "", ev["notes"] or ""] + [people.get(p, "") for p in ev["people"]] + (["family"] if ev.get("family") else [])
                              + [labels.get(n, "") for n in ev["labels"]]).lower()
             if all(w in about for w in words):
                 day = self.upcoming(ev, today)
@@ -1877,7 +1885,7 @@ class Store:
         if not ev or ev["private"]:
             raise Bad("That event was removed.")
         full = {"kind": "event", "id": ev["id"], "title": ev["title"], "day": ev["day"], "start": ev["start"],
-                "finish": ev["finish"], "people": people_of(ev), "place": ev["place"], "notes": ev["notes"],
+                "finish": ev["finish"], "people": self.ready(dict(ev))["people"], "place": ev["place"], "notes": ev["notes"],
                 "repeat": ev["repeat"], "every": ev["every"] or 1, "days": ev["days"], "until": ev["until"], "remind": ev["remind"], "countdown": bool(ev["countdown"]), "labels": self.ready(dict(ev))["labels"]}
         full.update({k: body[k] for k in ("start", "finish", "people", "place", "notes") if k in body})
         return self.do_save(full)
@@ -1901,6 +1909,10 @@ class Store:
     def do_options(self, body):
         if "familyName" in body:
             self.put("familyName", text(body, "familyName", 30))
+        if "familyColor" in body:
+            if not isinstance(body["familyColor"], str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", body["familyColor"]):
+                raise Bad("Pick a color.")
+            self.put("familyColor", body["familyColor"])
         for key in ("tellDone", "slideMinutes", "waterLow"):
             if key in body:
                 self.put(key, str(whole(body, key, -60, 240)) if body[key] is not None else "")
@@ -2039,6 +2051,7 @@ class Store:
             who = list(dict.fromkeys(self.person(p)["id"] for p in who))
             values = {"title": text(body, "title"), "day": day_of(body.get("day")).isoformat(), "start": start,
                       "finish": finish, "person": who[0] if who else None, "who": ",".join(map(str, who)),
+                      "family": int(len(who) > 1 and set(who) >= {p["id"] for p in self.rows("SELECT id FROM people WHERE active=1")}),
                       "place": extra(body, "place", 120), "notes": extra(body, "notes", 500),
                       "countdown": int(body.get("countdown") is True), "told": None,
                       "private": self.me["id"] if body.get("private") is True and self.me else None,
@@ -2165,7 +2178,8 @@ class Store:
         return {}
 
     def do_photo(self, body):
-        person, data = self.person(body.get("person")), body.get("data")
+        whole_family, data = body.get("person") == 0, body.get("data")
+        person = None if whole_family else self.person(body.get("person"))
         if data is not None:
             try:
                 raw = base64.b64decode(data, validate=True)
@@ -2174,7 +2188,10 @@ class Store:
             if not raw.startswith(b"\xff\xd8\xff"):
                 raise Bad("That picture couldn't be read.")
             data = hashlib.sha256(raw).hexdigest()[:8] + data
-        self.db.execute("UPDATE people SET photo=? WHERE id=?", (data, person["id"]))
+        if whole_family:
+            self.put("familyPhoto", data or "")
+        else:
+            self.db.execute("UPDATE people SET photo=? WHERE id=?", (data, person["id"]))
         return {}
 
     def do_delete(self, body):
@@ -2365,7 +2382,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, f.read(), kind)
         if re.fullmatch(r"/photo/[0-9]{1,9}", url.path):
             with self.store.lock:
-                row = self.store.one("SELECT photo FROM people WHERE id=? AND active=1", int(url.path[7:]))
+                row = {"photo": self.store.get("familyPhoto")} if url.path == "/photo/0" else self.store.one("SELECT photo FROM people WHERE id=? AND active=1", int(url.path[7:]))
             if row and row["photo"]:
                 return self.reply(200, base64.b64decode(row["photo"][8:]), "image/jpeg")
         found = re.fullmatch(r"/album/([0-9]{1,12})\.jpg", url.path)

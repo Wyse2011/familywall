@@ -323,9 +323,9 @@ function draw() {
       el("div", { className: "dnum" }, String(d.getUTCDate())),
       view === "week" && w && (fc ? el("button", { className: "dwx", "aria-label": "Weather for " + shortDay(iso), onclick: function () { openSky(iso); } }, wx(fc.code, 1), el("div", {}, deg(fc.high), " ", el("span", {}, deg(fc.low)))) : el("div", { className: "dwx" })),
       evs.map(function (e) {
-        var c = e.people.length ? who(e.people[0]).color : labelsOf(e).length ? labelsOf(e)[0].color : dark ? "#8b9ab5" : "#5a6781";
-        return el("button", { className: "ev", style: { "--c": c, "--tint": splitFill(e.people.length ? e.people.map(function (p) { return who(p).color; }) : [c], dark ? "70" : "4d") }, onclick: function () { openEvent(e); } }, el("span", {}, times(e)), named(e),
-          view === "week" && e.place && el("span", {}, e.place), view === "week" && faces(e.people.map(who)));
+        var on = crew(e), c = on.length ? on[0].color : labelsOf(e).length ? labelsOf(e)[0].color : dark ? "#8b9ab5" : "#5a6781";
+        return el("button", { className: "ev", style: { "--c": c, "--tint": splitFill(on.length ? on.map(function (p) { return p.color; }) : [c], dark ? "70" : "4d") }, onclick: function () { openEvent(e); } }, el("span", {}, times(e)), named(e),
+          view === "week" && e.place && el("span", {}, e.place), view === "week" && faces(on));
       }), view === "week" && dinnerChip(iso)));
   })(d);
   $("range").textContent = view === "month" ? MONTHS[month] + " " + (anchor || today()).getUTCFullYear()
@@ -361,7 +361,7 @@ function dock(id, path, name, count) {
 function drawQuest(q) {
   var c = q.who[0], over = c && c.done;
   var note = over ? "Done by " + (q.team ? "everyone" : listNames(q.who.map(function (x) { return who(x.person).name; }))) : c ? who(c.person).name + " is on it" : q.team ? "Team quest: everyone earns" : q.kind === "random" ? "Today's surprise" : q.kind === "once" ? "One time only" : "First to claim it";
-  return el("button", { className: "quest" + (over ? " over" : c ? " taken" : ""), style: { "--c": c ? who(c.person).color : "" }, onclick: function () { if (!over) open(function () { return questSheet(q.id); }); } },
+  return el("button", { className: "quest" + (over ? " over" : c || q.team ? " taken" : ""), style: { "--c": q.team ? S.familyFace.color : c ? who(c.person).color : "" }, onclick: function () { if (!over) open(function () { return questSheet(q.id); }); } },
     iconOf(q) && el("b", { className: "emo" }, glyphs(iconOf(q))[0]), el("span", {}, q.title, el("em", {}, note)), stars(q.quarters), starIcon(4));
 }
 function questSheet(id) {
@@ -542,7 +542,7 @@ function openEvent(e) {
   }
   open(function () {
     return [el("h2", {}, named(e)), el("p", {}, DAYS[d.getUTCDay()] + ", " + MONTHS[d.getUTCMonth()] + " " + d.getUTCDate() + (e.repeat ? ". " + eventRepeats(e) + ". Changes apply to every one." : "")),
-      el("div", { className: "chips" }, S.people.map(function (p) {
+      el("div", { className: "chips" }, S.people.length > 1 && el("button", { className: "chip who", "aria-pressed": isEveryone(now.people), onclick: function () { pickFamily(now.people); redrawSheet(); } }, face(S.familyFace), "Family"), S.people.map(function (p) {
         return el("button", { className: "chip who", "aria-pressed": now.people.indexOf(p.id) >= 0, onclick: function () {
           var at = now.people.indexOf(p.id);
           if (at >= 0) now.people.splice(at, 1); else now.people.push(p.id);

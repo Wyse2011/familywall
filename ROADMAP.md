@@ -1,7 +1,7 @@
 # Roadmap
 
 ## Done
-**Calendar:** day, week and month, quick add, several people per event, details, labels, search, countdowns, repeats, reminders, private events,
+**Calendar:** day, week and month, quick add, several people per event, the whole family as one with its own color and picture, details, labels, search, countdowns, repeats, reminders, private events,
 events from Google, Apple and other calendars, a feed for Apple Calendar, events suggested from email, school days, early dismissal.
 
 **Chores and stars:** routines, chores, up-for-grabs and team tasks, quarter stars, splitting, give and take away, full history, rewards with

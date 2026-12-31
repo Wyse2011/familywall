@@ -176,11 +176,11 @@ function standing(q) {
 }
 function grab(q) {
   var s = standing(q);
-  return el("button", { className: "task" + (s.over ? " done" : s.mine ? " mine" : ""), style: { "--c": s.taken && !q.team ? kidNamed(q.who[0].person).color : s.mine ? S.kid.color : "#7a5bc7" }, onclick: function () { pickUp(q); } }, iconOf(q) && el("span", { className: "emo" }, iconOf(q)), el("span", { className: "t" }, q.title, el("small", {}, s.note)), el("span", { className: "worth" }, stars(q.quarters)), starIcon(4));
+  return el("button", { className: "task" + (s.over ? " done" : s.mine ? " mine" : ""), style: { "--c": q.team ? S.familyFace.color : s.taken ? kidNamed(q.who[0].person).color : s.mine ? S.kid.color : "#7a5bc7" }, onclick: function () { pickUp(q); } }, iconOf(q) && el("span", { className: "emo" }, iconOf(q)), el("span", { className: "t" }, q.title, el("small", {}, s.note)), el("span", { className: "worth" }, stars(q.quarters)), starIcon(4));
 }
 function grabPicture(q) {
   var s = standing(q), n = tile((s.over ? " done" : s.taken ? " done wait" : s.mine ? " mine" : ""), iconOf(q), q.title, q.quarters, s.over ? "✓" : s.taken ? kidNamed(q.who[0].person).name.slice(0, 1) : null, null, function () { pickUp(q); });
-  if (!s.over) n.firstChild.style.setProperty("--c", s.mine ? S.kid.color : "#7a5bc7");
+  if (!s.over) n.firstChild.style.setProperty("--c", q.team ? S.familyFace.color : s.mine ? S.kid.color : "#7a5bc7");
   return n;
 }
 function pickUp(old) {

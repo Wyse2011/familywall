@@ -481,7 +481,7 @@ function giveStars(who) {
       if (!d.reason.trim()) { note.focus(); return toast("Add a note so you remember why."); }
       act("adjust", { people: d.people, amount: d.take ? -q : q, split: many && d.split && !d.take, reason: d.reason }, d.take ? "Stars taken away." : "Stars given!");
     } }, seg("take", [[false, "Give"], [true, "Take away"]]),
-      el("label", {}, "Who"), el("div", { className: "folks" }, kids().map(function (p) { var at = d.people.indexOf(p.id); return el("button", { type: "button", "aria-pressed": at >= 0, onclick: function () { if (at >= 0) d.people.splice(at, 1); else d.people.push(p.id); again(); } }, face(p), el("span", {}, p.name)); })),
+      el("label", {}, "Who"), el("div", { className: "folks" }, kids().length > 1 && el("button", { type: "button", "aria-pressed": d.people.length === kids().length, onclick: function () { d.people = d.people.length === kids().length ? [] : kids().map(function (p) { return p.id; }); again(); } }, face(S.familyFace), el("span", {}, "All kids")), kids().map(function (p) { var at = d.people.indexOf(p.id); return el("button", { type: "button", "aria-pressed": at >= 0, onclick: function () { if (at >= 0) d.people.splice(at, 1); else d.people.push(p.id); again(); } }, face(p), el("span", {}, p.name)); })),
       el("label", { htmlFor: "g-amount" }, "How many stars"), el("div", { className: "days", style: { "margin-bottom": "8px" } }, ["0.5", "1", "2", "3", "5", "10"].map(function (n) { return el("button", { type: "button", "aria-pressed": d.amount === n, onclick: function () { d.amount = n; again(); } }, stars(n * 4)); })), amount,
       many && !d.take && [el("label", {}, "For more than one kid"), seg("split", [[false, "Same for each"], [true, "Split between them"]])],
       line, el("label", { htmlFor: "g-note" }, "What for?"), note,
@@ -562,14 +562,14 @@ function remover(kind, id) { return id ? function () { act("delete", { kind: kin
 
 /* ---- Calendar ---- */
 var SHORT = MONTHS.map(function (m) { return m.slice(0, 3); });
-function tone(e) { return e.people.length && person(e.people[0]) ? person(e.people[0]).color : labelsOf(e).length ? labelsOf(e)[0].color : isDark(S) ? "#8b9ab5" : "#5a6781"; }
+function tone(e) { return crew(e).length ? crew(e)[0].color : labelsOf(e).length ? labelsOf(e)[0].color : isDark(S) ? "#8b9ab5" : "#5a6781"; }
 /* A see-through version of the color, laid over the card so grid lines don't show through. */
 function paint(e, soft) {
-  var on = e.people.map(person).filter(Boolean).map(function (p) { return p.color; });
+  var on = crew(e).map(function (p) { return p.color; });
   return { "--c": tone(e), "--solid": splitFill(on.length ? on : [tone(e)], soft ? (isDark(S) ? "55" : "2e") : isDark(S) ? "73" : "59") };
 }
-function going(e) { return faces(e.people.map(person).filter(Boolean)); }
-function eventsOn(iso) { return S.events.filter(function (e) { return e.on === iso && (!only || !e.people.length || e.people.indexOf(only) >= 0); }); }
+function going(e) { return faces(crew(e)); }
+function eventsOn(iso) { return S.events.filter(function (e) { return e.on === iso && (!only || (only < 0 ? e.family : !e.people.length || e.people.indexOf(only) >= 0)); }); }
 function pillBox(on, p, press) { return el("button", { type: "button", className: "pill", style: { "--c": p.color }, "aria-pressed": on, onclick: press }, (p.icon ? p.icon + " " : "") + p.name); }
 /* How often an event repeats. Only shows the choices that matter. */
 function repeatBox(e, give) {
@@ -655,8 +655,8 @@ function drawCalendar() {
       el("button", { className: "now", onclick: function () { place = ""; go(today); } }, "Today"),
       el("button", { className: "nav", "aria-label": "Earlier", onclick: function () { step(-1); } }, "‹"), el("button", { className: "nav", "aria-label": "Later", onclick: function () { step(1); } }, "›")),
     el("div", { className: "seg" }, [["day", "Day"], ["week", "Week"], ["month", "Month"]].map(function (v) { return el("button", { "aria-pressed": view === v[0], onclick: function () { go(cursor, v[0]); } }, v[1]); })),
-    el("div", { className: "people" }, el("button", { className: "pill find", "aria-label": "Search events", onclick: function () { openTab("search"); } }, icon("search", "currentColor")), el("button", { className: "pill", style: { "--c": "var(--soft)" }, "aria-pressed": !only, onclick: function () { only = 0; draw(); } }, "Everyone"),
-      S.people.map(function (p) { return el("button", { className: "pill", style: { "--c": p.color }, "aria-pressed": only === p.id, onclick: function () { only = only === p.id ? 0 : p.id; draw(); } }, face(p), p.name); })));
+    el("div", { className: "people" }, el("button", { className: "pill find", "aria-label": "Search events", onclick: function () { openTab("search"); } }, icon("search", "currentColor")), el("button", { className: "pill", style: { "--c": "var(--soft)" }, "aria-pressed": !only, onclick: function () { only = 0; draw(); } }, "All"),
+      (S.people.length > 1 ? [Object.assign({}, S.familyFace, { id: -1, look: S.familyFace })] : []).concat(S.people).map(function (p) { return el("button", { className: "pill", style: { "--c": p.color }, "aria-pressed": only === p.id, onclick: function () { only = only === p.id ? 0 : p.id; draw(); } }, face(p.look || p), p.name); })));
   if (view === "day") {
     var strip = el("div", { className: "strip" });
     for (i = 0; i < 7; i++) (function (iso, n) {
@@ -739,19 +739,22 @@ app.addEventListener("touchend", function (e) {
 }, { passive: true });
 
 function whoPicker(chosen) {
-  return el("div", { className: "people", style: { "flex-wrap": "wrap" } }, S.people.map(function (p) {
-    return el("button", { type: "button", className: "pill", style: { "--c": p.color, background: "var(--page)" }, "aria-pressed": chosen.indexOf(p.id) >= 0, onclick: function (e) {
+  var pills = (S.people.length > 1 ? [S.familyFace] : []).concat(S.people).map(function (p) {
+    return el("button", { type: "button", className: "pill", style: { "--c": p.color, background: "var(--page)" }, onclick: function () {
       var at = chosen.indexOf(p.id);
-      if (at >= 0) chosen.splice(at, 1); else chosen.push(p.id);
-      e.currentTarget.setAttribute("aria-pressed", at < 0);
+      if (p.id === 0) pickFamily(chosen); else if (at >= 0) chosen.splice(at, 1); else chosen.push(p.id);
+      mark();
     } }, face(p), p.name);
-  }));
+  });
+  function mark() { pills.forEach(function (b, i) { var p = S.people[i - pills.length + S.people.length]; b.setAttribute("aria-pressed", p ? chosen.indexOf(p.id) >= 0 : isEveryone(chosen)); }); }
+  mark();
+  return el("div", { className: "people", style: { "flex-wrap": "wrap" } }, pills);
 }
 function editEvent(e) {
   e = e || {};
   if (e.feed) return viewFeed(e);
   form(e.id ? "Edit event" : "New event", [
-    { key: "title", label: "What", value: e.title || "" }, { key: "people", label: "Who (leave empty for everyone)", type: "people", value: e.people || [] },
+    { key: "title", label: "What", value: e.title || "" }, { key: "people", label: "Who", type: "people", value: e.people || [] },
     { key: "day", label: e.repeat ? "First date" : "Date", type: "date", value: e.day || cursor },
     { key: "start", label: "Starts (leave empty for all day)", type: "time", value: e.start || "" }, { key: "finish", label: "Ends (optional)", type: "time", value: e.finish || "" },
     { key: "place", label: "Where (optional)", value: e.place || "" }, { key: "notes", label: "Notes (optional)", type: "area", value: e.notes || "" },
@@ -772,7 +775,7 @@ function editEvent(e) {
 /* ---- Quick add ---- */
 var draft;
 function openQuick(kind) {
-  draft = { kind: kind || (tab === "shop" ? "shop" : "event"), title: "", people: only ? [only] : [], day: cursor, start: "", finish: "" };
+  draft = { kind: kind || (tab === "shop" ? "shop" : "event"), title: "", people: only < 0 ? everyone() : only ? [only] : [], day: cursor, start: "", finish: "" };
   editing = true; quick.hidden = false; drawQuick();
 }
 function closeQuick() { quick.hidden = true; quick.replaceChildren(); editing = false; }
@@ -795,7 +798,7 @@ function drawQuick() {
   } },
     el("div", { className: "seg", style: { "margin-top": 0 } }, kinds.map(function (x) { return el("button", { type: "button", "aria-pressed": x[0] === k, onclick: function () { if (x[0] === "stars") { closeQuick(); return giveStars(); } if (x[0] === "chore") { var t = draft.title; closeQuick(); return editTask({ title: t }); } draft.kind = x[0]; drawQuick(); } }, x[1]); })),
     title,
-    k === "event" && [whoPicker(draft.people), bind("day", "date", "Date"), el("div", { className: "two" }, bind("start", "time", "Starts"), bind("finish", "time", "Ends")), el("p", { className: "sub", style: { "margin-top": "6px" } }, "No time means all day. No people means everyone.")],
+    k === "event" && [whoPicker(draft.people), bind("day", "date", "Date"), el("div", { className: "two" }, bind("start", "time", "Starts"), bind("finish", "time", "Ends")), el("p", { className: "sub", style: { "margin-top": "6px" } }, "No time means all day. Tap Family to pick everyone.")],
     k === "chore" && el("div", { className: "two" }, el("div", {}, el("label", { htmlFor: "q-who" }, "Who"), who), el("div", {}, el("label", { htmlFor: "q-worth" }, "Worth"), worth)),
     el("div", { className: "acts" }, el("button", { type: "button", onclick: closeQuick }, "Cancel"),
       k === "event" && el("button", { type: "button", onclick: function () { var d = draft; closeQuick(); editEvent({ title: d.title, people: d.people, day: d.day, start: d.start, finish: d.finish }); } }, "More"),
@@ -919,7 +922,7 @@ function editTask(c) {
       kinds.length > 0 && el("div", { className: "folks kinds" }, kinds.map(function (k) { return el("button", { type: "button", "aria-pressed": d.type === k[0], onclick: function () { d.type = k[0]; if (k[0] === "grabs") d.days = "1111111"; if (k[0] === "chore" && !c.id && d.days === "0111110") d.days = "0000000"; again(); } }, badge(k[2]), el("span", {}, k[1])); })),
       el("div", { className: "row" }, title, el("button", { type: "button", className: "emobtn", "aria-label": "Pick an emoji", "aria-expanded": icons, onclick: function () { icons = !icons; again(); } }, d.icon || guessIcon(d.title) || "🙂")),
       icons && [el("p", { className: "sub", style: { "margin-top": "8px" } }, "Pick up to three. Kids who use pictures see these big on the wall."), el("div", { className: "emos" }, EMOJI.map(function (x) { return el("button", { type: "button", "aria-pressed": d.icon.indexOf(x) >= 0, onclick: function () { if (d.icon.indexOf(x) >= 0) d.icon = d.icon.replace(x, ""); else if (glyphs(d.icon).length < 3) d.icon += x; else return toast("Three is the most. Tap one to take it off."); again(); } }, x); })), own],
-      !grabs && [el("label", {}, "Who"), el("div", { className: "folks" }, el("button", { type: "button", "aria-pressed": all, onclick: function () { d.people = all ? [] : S.people.map(function (p) { return p.id; }); again(); } }, badge("family"), el("span", {}, "Family")),
+      !grabs && [el("label", {}, "Who"), el("div", { className: "folks" }, el("button", { type: "button", "aria-pressed": all, onclick: function () { d.people = all ? [] : S.people.map(function (p) { return p.id; }); again(); } }, face(S.familyFace), el("span", {}, "Family")),
         S.people.map(function (p) { var at = d.people.indexOf(p.id); return el("button", { type: "button", "aria-pressed": at >= 0, onclick: function () { if (at >= 0) d.people.splice(at, 1); else d.people.push(p.id); again(); } }, face(p), el("span", {}, p.name)); })),
         d.people.length > 1 && el("p", { className: "sub" }, "Each person gets their own copy to check off.")],
       d.type === "routine" && [el("label", {}, "Which days"), seg("each", [[true, "Every day"], [false, "Select days"], ["few", "Every few days"]]), d.each === "few" && few(),
@@ -1059,7 +1062,15 @@ function editReward(r) {
 function drawFamily() {
   show(el("h1", {}, "Family"), el("button", { className: "main", onclick: function () { editPerson(); } }, "Add a person"), S.people.length > 0 && el("button", { style: { "margin-left": "10px" }, onclick: function () { editNames([]); } }, "Change names"), el("div", { style: { height: "14px" } }),
     el("p", { className: "sub", style: { "margin-bottom": "10px" } }, "Tap a picture to change it, or a name for everything else."),
+    S.people.length > 1 && el("div", { className: "fam" }, el("button", { className: "snap", "aria-label": "Change the whole family's picture", onclick: function () { pickPhoto(S.familyFace); } }, face(S.familyFace), el("em", {}, S.familyFace.photo ? "✎" : "+")),
+      el("button", { className: "item", style: { "--c": S.familyFace.color }, onclick: editFamily }, "Family", el("div", { className: "sub" }, "Everyone together, with its own color and picture"))),
     S.people.map(function (p) { return el("div", { className: "fam" }, el("button", { className: "snap", "aria-label": (p.photo ? "Change " : "Add ") + p.name + "'s picture", onclick: function () { pickPhoto(p); } }, face(p), el("em", {}, p.photo ? "✎" : "+")), el("button", { className: "item", style: { "--c": p.color }, onclick: function () { editPerson(p); } }, p.name, el("div", { className: "sub" }, (p.kid ? "Kid, with chores and stars" : !p.hasPin ? "Parent · no PIN of their own yet" : "Parent" + (p.seen ? " · last signed in " + SHORT[+p.seen.slice(5, 7) - 1] + " " + +p.seen.slice(8, 10) + ", " + clock(p.seen.slice(11, 16)) : "")) + (p.topic ? " · phone alerts on" : "")))); }));
+}
+function editFamily() {
+  var f = S.familyFace;
+  form("Family", [{ key: "familyColor", label: "Color for things you all do together", type: "color", value: f.color }], function (v) { act("options", v, "Saved."); });
+  app.append(el("h2", {}, "Picture"), el("div", { className: "row" }, face(f), el("button", { onclick: function () { pickPhoto(f); } }, f.photo ? "Change picture" : "Add a picture"), f.photo && el("button", { onclick: function () { act("photo", { person: 0, data: null }, "Picture removed."); } }, "Remove picture")),
+    el("p", { className: "sub", style: { "margin-top": "14px" } }, "Pick Family on an event and everyone is included. The calendar shows this one color and picture instead of everybody's. For chores, each person gets their own copy to check off."));
 }
 function pickPhoto(p) {
   var file = el("input", { type: "file", accept: "image/*", hidden: true, onchange: function () { if (file.files[0]) addPhoto(p, file.files[0]); file.remove(); } });

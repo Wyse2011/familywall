@@ -664,6 +664,27 @@ END:VCALENDAR
         s.do_save({"kind": "person", "name": "Pat", "color": "#112233", "kid": False})  # may get a removed kid's id
         self.assertIsNone(s.signed_in(token))
 
+    def test_family_means_everyone_even_people_added_later(self):
+        s = self.s
+        all_of_us = [p["id"] for p in self.state()["people"]]
+        look = lambda title: next(e for e in self.state()["events"] if e["title"] == title)
+        s.do_save({"kind": "event", "title": "Camping", "day": DAY.isoformat(), "people": all_of_us})
+        s.do_save({"kind": "event", "title": "Just us", "day": DAY.isoformat(), "people": all_of_us[:2]})
+        s.do_save({"kind": "event", "title": "Holiday", "day": DAY.isoformat()})
+        self.assertEqual([bool(look(t)["family"]) for t in ("Camping", "Just us", "Holiday")], [True, False, False])
+        s.do_save({"kind": "person", "name": "Pat", "color": "#112233", "kid": True})
+        self.assertEqual((look("Camping")["family"], len(look("Camping")["people"])), (True, len(all_of_us) + 1))
+        s.do_event_details({"id": look("Camping")["id"], "place": "Lake"})
+        self.assertTrue(look("Camping")["family"])
+        s.do_event_details({"id": look("Camping")["id"], "people": all_of_us[1:]})
+        self.assertEqual((look("Camping")["family"], len(look("Camping")["people"])), (False, len(all_of_us) - 1))
+        s.do_options({"familyColor": "#abcdef"})
+        s.do_photo({"person": 0, "data": server.base64.b64encode(b"\xff\xd8\xffpic").decode()})
+        face = self.state()["familyFace"]
+        self.assertEqual((face["id"], face["color"], len(face["photo"])), (0, "#abcdef", 8))
+        s.do_photo({"person": 0, "data": None})
+        self.assertIsNone(self.state()["familyFace"]["photo"])
+
     def test_early_dismissal_banner(self):
         label = next(n["id"] for n in self.state()["labels"] if n["banner"])
         tomorrow = (DAY + dt.timedelta(1)).isoformat()

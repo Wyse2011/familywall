@@ -16,7 +16,7 @@ function sayBox() {
       ear() && el("button", { type: "button", "aria-label": "Talk", onclick: function () { listen(go); } }, "🎤"), el("button", { type: "submit", className: "main" }, "Add")),
     heard && el("div", { className: "card" }, el("b", {}, heard.kind === "unsure" ? "I'm not sure what to do with that." : explain(heard)), heard.kind === "unsure" && el("p", { className: "sub" }, heard.why),
       el("div", { className: "acts", style: { "margin-top": "10px" } }, el("button", { onclick: function () { heard = null; draw(); } }, heard.kind === "unsure" ? "OK" : "No"),
-        heard.kind === "event" && el("button", { onclick: function () { var h = heard; heard = null; leave(); tab = "calendar"; editEvent({ title: h.title, day: h.day, start: h.start }); } }, "Change"),
+        heard.kind === "event" && el("button", { onclick: function () { var h = heard; heard = null; leave(); tab = "calendar"; editEvent({ title: h.title, day: h.day, start: h.start, people: h.family ? everyone() : [] }); } }, "Change"),
         heard.kind !== "unsure" && el("button", { className: "main", onclick: function () { var h = heard; heard = null; obey(h).then(function () { seen = ""; return refresh(); }).then(function () { toast(h.kind === "timer" ? "Timer started." : "Added."); }).catch(oops); } }, "Yes")))];
 }
 
@@ -390,7 +390,7 @@ function drawSchool() {
       });
     } }, "🎒 Regular school days", el("div", { className: "sub" }, "Puts school on the calendar every week")),
     flags.map(function (l) { var off = /no|off|closed/i.test(l.name); return el("button", { className: "item", style: { "--c": l.color }, onclick: function () {
-      form(l.name, [{ key: "title", label: "What to call it", value: l.name }, { key: "people", label: "Who (leave empty for everyone)", type: "people", value: [] }, { key: "day", label: "Date", type: "date", value: S.now.slice(0, 10) }].concat(off ? [{ key: "skip", label: "Take regular school off the calendar that day", type: "check", value: true }] : [{ key: "start", label: "Time", type: "time", value: "12:00" }]), function (v) {
+      form(l.name, [{ key: "title", label: "What to call it", value: l.name }, { key: "people", label: "Who", type: "people", value: [] }, { key: "day", label: "Date", type: "date", value: S.now.slice(0, 10) }].concat(off ? [{ key: "skip", label: "Take regular school off the calendar that day", type: "check", value: true }] : [{ key: "start", label: "Time", type: "time", value: "12:00" }]), function (v) {
         if (!v.day) return toast("Pick a date.");
         api("save", { kind: "event", title: v.title, people: v.people, day: v.day, start: v.start || null, labels: [l.id] }).then(function () { cursor = v.day; return load(); }).then(function () {
           var skips = v.skip ? S.events.filter(function (e) { return e.on === v.day && e.repeat && !e.feed && school && e.labels.indexOf(school.id) >= 0 && (!v.people.length || !e.people.length || e.people.every(function (p) { return v.people.indexOf(p) >= 0; })); }) : [];

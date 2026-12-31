@@ -109,7 +109,7 @@ function oops(err) { toast(err.status ? err.message : "Can't reach the server. T
 
 /* A person's picture, or their initial when there isn't one. */
 function face(p) {
-  var n = el("i", { className: "face" + (p.photo ? " photo" : ""), style: { "--c": p.color } }, p.photo ? null : p.name.slice(0, 1).toUpperCase());
+  var n = el("i", { className: "face" + (p.photo ? " photo" : ""), style: { "--c": p.color } }, p.photo ? null : p.id === 0 ? "👪" : p.name.slice(0, 1).toUpperCase());
   if (p.photo) n.style.backgroundImage = "url(/photo/" + p.id + "?v=" + p.photo + ")";
   return n;
 }
@@ -175,6 +175,12 @@ function splitFill(colors, clear) {
   var n = colors.length, stops = colors.map(function (c, i) { return c + clear + " " + 100 * i / n + "%," + c + clear + " " + 100 * (i + 1) / n + "%"; });
   return "linear-gradient(115deg," + stops.join(",") + "),linear-gradient(var(--card),var(--card))";
 }
+/* Who to show on an event: the family's own color and picture when it's everyone, otherwise each person. */
+function crew(e) { return e.family ? [S.familyFace] : e.people.map(function (id) { return S.people.find(function (p) { return p.id === id; }); }).filter(Boolean); }
+function everyone() { return S.people.map(function (p) { return p.id; }); }
+function isEveryone(ids) { return S.people.length > 1 && S.people.every(function (p) { return ids.indexOf(p.id) >= 0; }); }
+/* Picks everybody, or nobody if everybody was already picked. Changes the list it's given. */
+function pickFamily(ids) { var all = isEveryone(ids); ids.length = 0; if (!all) everyone().forEach(function (id) { ids.push(id); }); }
 function faces(people) { return people.length ? el("span", { className: "faces", title: listNames(people.map(function (p) { return p.name; })) }, people.map(face)) : null; }
 
 /* Labels: their emoji go in front of the name, and their color is used when nobody is picked. */
@@ -233,7 +239,7 @@ function understand(said, now) {
   var d = findDay(m ? m[1] : t.replace(/^(?:add|schedule|put|create|new|make) (?:an? )?(?:(?:event|appointment) (?:for |called )?)?/i, ""), now);
   d.rest = tidy(d.rest.replace(/\b(?:to|on) (?:the |my |our )?calendar\b/i, "").replace(/^(?:to|for|on)\s+/i, "").replace(/\s+(?:on|at|for)$/i, "").replace(/\s+/g, " "));
   if (m) return { kind: "reminder", title: d.rest, day: d.day || now.slice(0, 10), start: d.start || "17:00" };
-  if (d.day || d.start) return d.rest ? { kind: "event", title: d.rest, day: d.day || now.slice(0, 10), start: d.start || "" } : { kind: "unsure", why: "What should the event be called?" };
+  if (d.day || d.start) return d.rest ? { kind: "event", family: /\b(family|everyone|everybody)\b/i.test(d.rest), title: d.rest, day: d.day || now.slice(0, 10), start: d.start || "" } : { kind: "unsure", why: "What should the event be called?" };
   return { kind: "unsure", why: "Try “add milk to the shopping list”, “dentist Tuesday at 3pm”, “20 minute laundry timer” or “note: pizza tonight”." };
 }
 function explain(u) {
@@ -241,7 +247,7 @@ function explain(u) {
   if (u.kind === "shop") return "Add to shopping: " + u.items.join(", ");
   if (u.kind === "note") return "Post a note: " + u.text;
   if (u.kind === "reminder") return "Remind us: " + u.title + ", " + shortDay(u.day) + " at " + clock(u.start);
-  if (u.kind === "event") return "Add to the calendar: " + u.title + ", " + shortDay(u.day) + (u.start ? " at " + clock(u.start) : ", all day");
+  if (u.kind === "event") return "Add to the calendar" + (u.family ? " for the whole family" : "") + ": " + u.title + ", " + shortDay(u.day) + (u.start ? " at " + clock(u.start) : ", all day");
   return u.why;
 }
 function obey(u) {
@@ -249,7 +255,7 @@ function obey(u) {
   if (u.kind === "shop") return api("shop_many", { items: u.items });
   if (u.kind === "note") return api("note_add", { text: u.text });
   if (u.kind === "reminder") return api("save", { kind: "reminder", title: u.title, next: u.day + "T" + u.start });
-  return api("save", { kind: "event", title: u.title, day: u.day, start: u.start || null, people: [] });
+  return api("save", { kind: "event", title: u.title, day: u.day, start: u.start || null, people: u.family ? everyone() : [] });
 }
 /* Listening needs a secure address (https) and a browser that can do it. */
 function ear() { return window.isSecureContext && (window.SpeechRecognition || window.webkitSpeechRecognition); }
