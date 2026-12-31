@@ -177,16 +177,46 @@ class Checks(unittest.TestCase):
             s.db.close()
 
     def test_reset_and_pin(self):
-        self.s.do_setup({"pin": "4321"})
-        self.state()
+        mom, dad = [p["id"] for p in self.state()["people"] if not p["kid"]]
+        self.s.do_setup({"person": mom, "pin": "4321"})
         self.s.do_reset({"confirm": "START FRESH"})
-        self.assertEqual((self.state()["people"], self.state()["quests"]), ([], []))
+        self.assertEqual(([p["id"] for p in self.state()["people"]], self.state()["quests"]), ([mom, dad], []))
         for _ in range(5):
             with self.assertRaises(server.Bad):
-                self.s.do_login({"pin": "0000"})
+                self.s.do_login({"person": mom, "pin": "0000"})
         with self.assertRaises(server.Bad) as locked:
-            self.s.do_login({"pin": "4321"})
+            self.s.do_login({"person": mom, "pin": "4321"})
         self.assertEqual(locked.exception.code, 429)
+
+    def test_each_parent_has_their_own_pin(self):
+        s = self.s
+        mom, dad = [p["id"] for p in self.state()["people"] if not p["kid"]]
+        old = "ab" * 16  # a shared PIN and a sign-in left over from an earlier version
+        s.put("pin", old + ":" + s.hash_pin("1111", old))
+        s.db.execute("INSERT INTO sessions(token,created) VALUES(?,1)", (server.hashlib.sha256(b"old").hexdigest(),))
+        self.assertIsNone(s.signed_in("old"))
+        with self.assertRaises(server.Bad):
+            s.do_login({"person": self.kids[0], "pin": "1111"})
+        token = s.do_login({"person": mom, "pin": "1111"})["token"]
+        self.assertEqual(s.signed_in(token)["id"], mom)
+        s.do_set_pin({"person": mom, "pin": "2222"})
+        with self.assertRaises(server.Bad):
+            s.do_login({"person": mom, "pin": "1111"})
+        with self.assertRaises(server.Bad):
+            s.do_set_pin({"person": mom, "pin": "3333", "current": "9999"})
+        with self.assertRaises(server.Bad):
+            s.do_delete({"kind": "person", "id": mom})
+        s.do_adjust({"person": self.kids[0], "amount": 4, "reason": "Helping"})
+        self.assertEqual(s.do_ledger({})["rows"][0]["by"], "Mom")
+        s.do_set_pin({"person": dad, "pin": "5555"})
+        self.assertIsNone(s.get("pin"))
+        his = s.do_login({"person": dad, "pin": "5555"})["token"]
+        shown = s.state(DAY, DAY, s.signed_in(his))
+        self.assertEqual(shown["me"], dad)
+        self.assertNotIn("pin", shown["people"][0])
+        s.do_logout({})
+        self.assertIsNone(s.signed_in(his))
+        self.assertIsNotNone(s.signed_in(token))
 
 
 if __name__ == "__main__":

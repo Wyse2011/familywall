@@ -57,7 +57,8 @@ CREATE TABLE IF NOT EXISTS shopping(id INTEGER PRIMARY KEY, title TEXT NOT NULL,
 """
 # Columns added after the first release. Only ever add here, so older data keeps working.
 COLUMNS = [("people", "topic", "TEXT"), ("events", "finish", "TEXT"), ("events", "who", "TEXT"),
-           ("events", "place", "TEXT"), ("events", "notes", "TEXT")]
+           ("events", "place", "TEXT"), ("events", "notes", "TEXT"), ("people", "pin", "TEXT"),
+           ("people", "seen", "TEXT"), ("sessions", "person", "INTEGER"), ("ledger", "by", "INTEGER")]
 
 
 def fetch_json(url, body=None):
@@ -193,7 +194,9 @@ class Store:
         self.weather = json.loads(self.get("weather") or "null")
         self.weather_failed = False
         self.wake = threading.Event()
-        self.fails = []
+        self.fails = {}
+        self.me = None  # the signed-in parent for the request being handled
+        self.token = ""
         if self.get("seeded") is None:
             with self.db:
                 self.seed()
@@ -217,9 +220,15 @@ class Store:
     def balance(self, person):
         return self.one("SELECT COALESCE(SUM(quarters),0) n FROM ledger WHERE person=?", person)["n"]
 
-    def log(self, person, quarters, reason):
-        self.db.execute("INSERT INTO ledger(person,quarters,reason,at) VALUES(?,?,?,?)",
-                        (person, quarters, reason, dt.datetime.now().isoformat(" ", "seconds")))
+    def log(self, person, quarters, reason, by=None):
+        self.db.execute("INSERT INTO ledger(person,quarters,reason,at,by) VALUES(?,?,?,?,?)",
+                        (person, quarters, reason, dt.datetime.now().isoformat(" ", "seconds"), by and by["id"]))
+
+    def parent(self, pid):
+        row = self.person(pid)
+        if row["kid"]:
+            raise Bad("Only parents sign in.")
+        return row
 
     def person(self, pid, kid=False):
         row = self.one("SELECT * FROM people WHERE id=? AND active=1", pid)
@@ -308,8 +317,8 @@ class Store:
     def state(self, first, last, parent):
         now = dt.datetime.now()
         today = now.date().isoformat()
-        people = self.rows("SELECT id,name,color,kid%s FROM people WHERE active=1 ORDER BY kid DESC,id"
-                           % (",topic" if parent else ""))
+        people = self.rows("SELECT id,name,color,kid,pin IS NOT NULL AS hasPin%s FROM people WHERE active=1 ORDER BY kid DESC,id"
+                           % (",topic,seen" if parent else ""))
         for p in people:
             p["balance"] = self.balance(p["id"])
         finished = {r["chore"] for r in self.rows("SELECT chore FROM done WHERE day=?", today)}
@@ -331,50 +340,79 @@ class Store:
                 "weather": self.weather, "town": json.loads(self.get("place") or "{}").get("name"),
                 "weatherFailed": self.weather_failed, "family": self.get("familyName") or "Our family", "theme": self.get("theme") or "auto", "randomCount": self.random_count(),
                 "version": self.version, "release": self.release,
-                "pinSet": self.get("pin") is not None, "parent": parent}
+                "pinSet": self.get("pin") is not None or any(p["hasPin"] for p in people),
+                "parent": bool(parent), "me": parent["id"] if isinstance(parent, dict) else None}
 
     # -- parent PIN
     @staticmethod
     def hash_pin(pin, salt):
         return hashlib.pbkdf2_hmac("sha256", pin.encode(), bytes.fromhex(salt), 200000).hex()
 
-    def set_pin(self, pin):
-        if not isinstance(pin, str) or not re.fullmatch(r"[0-9]{4,8}", pin):
-            raise Bad("Use 4 to 8 digits for the PIN.")
-        salt = secrets.token_hex(16)
-        self.put("pin", salt + ":" + self.hash_pin(pin, salt))
-        self.db.execute("DELETE FROM sessions")
-
-    def session(self):
-        token = secrets.token_urlsafe(32)
-        self.db.execute("INSERT INTO sessions VALUES(?,?)",
-                        (hashlib.sha256(token.encode()).hexdigest(), time.time()))
-        return {"token": token}
-
-    def is_parent(self, token):
-        return bool(token) and self.one("SELECT 1 x FROM sessions WHERE token=?",
-                                        hashlib.sha256(token.encode()).hexdigest()) is not None
-
-    # -- actions anyone in the house can take
-    def do_setup(self, body):
-        if self.get("pin") is not None:
-            raise Bad("A PIN is already set.", 403)
-        self.set_pin(body.get("pin"))
-        return self.session()
-
-    def do_login(self, body):
+    def pin_matches(self, saved, pin, who):
+        """Five wrong tries on one profile locks that profile for five minutes."""
         now = time.time()
-        self.fails = [t for t in self.fails if now - t < 300]
-        if len(self.fails) >= 5:
+        tries = self.fails[who] = [t for t in self.fails.get(who, []) if now - t < 300]
+        if len(tries) >= 5:
             raise Bad("Too many tries. Wait five minutes.", 429)
-        saved, pin = self.get("pin"), body.get("pin")
         if saved and isinstance(pin, str):
             salt, digest = saved.split(":")
             if hmac.compare_digest(self.hash_pin(pin, salt), digest):
-                self.fails = []
-                return self.session()
-        self.fails.append(now)
+                self.fails.pop(who)
+                return
+        tries.append(now)
         raise Bad("That PIN isn't right.", 403)
+
+    def parents(self):
+        return self.rows("SELECT * FROM people WHERE active=1 AND kid=0 ORDER BY id")
+
+    def store_pin(self, person, pin):
+        if not isinstance(pin, str) or not re.fullmatch(r"[0-9]{4,8}", pin):
+            raise Bad("Use 4 to 8 digits for the PIN.")
+        salt = secrets.token_hex(16)
+        self.db.execute("UPDATE people SET pin=? WHERE id=?", (salt + ":" + self.hash_pin(pin, salt), person))
+        # The shared PIN from earlier versions goes away once every parent has their own.
+        if all(p["pin"] for p in self.parents()):
+            self.db.execute("DELETE FROM settings WHERE key='pin'")
+
+    def new_parent(self, body):
+        return self.db.execute("INSERT INTO people(name,color,kid) VALUES(?,?,0)",
+                               (text(body, "name", 24), "#7a5bc7")).lastrowid
+
+    def session(self, person):
+        token = secrets.token_urlsafe(32)
+        self.db.execute("INSERT INTO sessions(token,created,person) VALUES(?,?,?)",
+                        (hashlib.sha256(token.encode()).hexdigest(), time.time(), person))
+        self.db.execute("UPDATE people SET seen=? WHERE id=?",
+                        (dt.datetime.now().isoformat(" ", "minutes"), person))
+        return {"token": token}
+
+    def signed_in(self, token):
+        """The parent a phone is signed in as, or None. Sign-ins from before profiles don't count."""
+        self.token = hashlib.sha256(token.encode()).hexdigest() if token else ""
+        self.me = self.one("SELECT p.* FROM sessions s JOIN people p ON p.id=s.person "
+                           "WHERE s.token=? AND p.active=1 AND p.kid=0", self.token)
+        return self.me
+
+    # -- actions anyone in the house can take
+    def do_setup(self, body):
+        parents = self.parents()
+        if self.get("pin") is not None or any(p["pin"] for p in parents):
+            raise Bad("A PIN is already set.", 403)
+        person = self.parent(body.get("person"))["id"] if parents else self.new_parent(body)
+        self.store_pin(person, body.get("pin"))
+        return self.session(person)
+
+    def do_login(self, body):
+        if not self.parents():  # only the shared PIN exists so far
+            name = text(body, "name", 24)
+            self.pin_matches(self.get("pin"), body.get("pin"), 0)
+            return self.session(self.new_parent({"name": name}))
+        person = self.parent(body.get("person"))
+        saved = person["pin"] or self.get("pin")
+        if not saved:
+            raise Bad("No PIN yet. Another parent can set one for you under Family.", 403)
+        self.pin_matches(saved, body.get("pin"), person["id"])
+        return self.session(person["id"])
 
     def do_toggle(self, body):
         chore = self.one("SELECT * FROM chores WHERE id=? AND active=1", body.get("id"))
@@ -573,7 +611,7 @@ class Store:
         if body.get("approve") is True:
             if self.balance(req["person"]) < req["quarters"]:
                 raise Bad("There aren't enough stars any more.")
-            self.log(req["person"], -req["quarters"], "Reward: " + req["title"])
+            self.log(req["person"], -req["quarters"], "Reward: " + req["title"], self.me)
             status = "approved"
         else:
             status = "declined"
@@ -587,12 +625,12 @@ class Store:
             raise Bad("Enter how many stars to add or take away.")
         if self.balance(person["id"]) + quarters < 0:
             raise Bad("That would take the balance below zero.")
-        self.log(person["id"], quarters, text(body, "reason"))
+        self.log(person["id"], quarters, text(body, "reason"), self.me)
         return {}
 
     def do_ledger(self, body):
-        return {"rows": self.rows("SELECT l.quarters,l.reason,l.at,p.name FROM ledger l JOIN people p "
-                                  "ON p.id=l.person ORDER BY l.id DESC LIMIT 60")}
+        return {"rows": self.rows("SELECT l.quarters,l.reason,l.at,p.name,b.name AS by FROM ledger l JOIN people p "
+                                  "ON p.id=l.person LEFT JOIN people b ON b.id=l.by ORDER BY l.id DESC LIMIT 60")}
 
     def do_save(self, body):
         kind = body.get("kind")
@@ -602,6 +640,8 @@ class Store:
                 raise Bad("Pick a color.")
             values = {"name": text(body, "name", 24), "color": color, "kid": int(body.get("kid") is True)}
             table = "people"
+            if values["kid"] and body.get("id"):
+                self.stop_parent(whole(body, "id", 1, 2 ** 53))
         elif kind == "chore":
             days = body.get("days")
             if not isinstance(days, str) or not re.fullmatch(r"[01]{7}", days) or "1" not in days:
@@ -654,6 +694,8 @@ class Store:
             self.db.execute("DELETE FROM events WHERE id=?", (item,))
         elif kind in ("chore", "reward", "person", "quest"):
             table = {"chore": "chores", "reward": "rewards", "person": "people", "quest": "quests"}[kind]
+            if kind == "person":
+                self.stop_parent(item)
             self.db.execute("UPDATE %s SET active=0 WHERE id=?" % table, (item,))
             if kind == "person":
                 self.db.execute("UPDATE chores SET active=0 WHERE person=?", (item,))
@@ -667,14 +709,36 @@ class Store:
             raise Bad("Unknown item.")
         return {}
 
+    def stop_parent(self, item):
+        """Someone is being removed or turned into a kid, so they can't sign in any more."""
+        if self.me and self.me["id"] == item:
+            raise Bad("You can't do that to the profile you're signed in with.")
+        self.db.execute("DELETE FROM sessions WHERE person=?", (item,))
+        self.db.execute("UPDATE people SET pin=NULL WHERE id=?", (item,))
+
+    def do_set_pin(self, body):
+        """Change your own PIN, or give another parent a new one if they forgot theirs."""
+        person = self.parent(body.get("person"))
+        if self.me and person["id"] == self.me["id"] and person["pin"]:
+            self.pin_matches(person["pin"], body.get("current"), person["id"])
+        self.store_pin(person["id"], body.get("pin"))
+        self.fails.pop(person["id"], None)
+        self.db.execute("DELETE FROM sessions WHERE person=? AND token<>?", (person["id"], self.token))
+        return {}
+
+    def do_logout(self, body):
+        self.db.execute("DELETE FROM sessions WHERE token=?", (self.token,))
+        return {}
+
     def do_reset(self, body):
         if body.get("confirm") != "START FRESH":
             raise Bad("Type START FRESH to confirm.")
         self.db.commit()
         self.backup("before-reset-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
         for table in ("requests", "done", "quest_log", "quest_days", "quests", "timers", "shopping", "ledger",
-                      "events", "chores", "rewards", "people"):
+                      "events", "chores", "rewards"):
             self.db.execute("DELETE FROM " + table)
+        self.db.execute("DELETE FROM people WHERE kid=1 OR active=0")  # parents keep their sign-ins
         return {}
 
     # -- backups
@@ -707,7 +771,7 @@ class Store:
 OPEN = {"setup", "login", "toggle", "request", "quest", "timer_add", "timer_stop", "shop_add", "shop_check",
         "shop_clear", "theme", "event_details"}
 PARENT = {"decide", "adjust", "ledger", "save", "delete", "reset", "alerts", "alert_test", "options", "place",
-          "place_set"}
+          "place_set", "set_pin", "logout"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -747,7 +811,7 @@ class Handler(BaseHTTPRequestHandler):
             if not 0 <= (last - first).days <= 62:
                 raise Bad("That date range is too long.")
             with self.store.lock:
-                body = self.store.state(first, last, self.store.is_parent(self.token()))
+                body = self.store.state(first, last, self.store.signed_in(self.token()))
             self.reply(200, body)
         except Bad as err:
             self.reply(err.code, {"error": str(err)})
@@ -778,8 +842,12 @@ class Handler(BaseHTTPRequestHandler):
             with store.lock:
                 # The first town can be picked on the wall. Changing it later needs the PIN.
                 first_town = action in ("place", "place_set") and store.get("place") is None
-                if action in PARENT and not first_town and not store.is_parent(self.token()):
-                    raise Bad("Enter the parent PIN first.", 401)
+                me = store.signed_in(self.token())
+                if action in PARENT and not first_town:
+                    if not me:
+                        raise Bad("Sign in first.", 401)
+                    if not me["pin"] and action not in ("set_pin", "logout"):
+                        raise Bad("Create your own PIN first.", 403)
                 if action != "place":
                     with store.db:
                         out = getattr(store, "do_" + action)(body)

@@ -3,7 +3,7 @@
 A wall calendar with chores and stars. It needs only Python 3, which Ubuntu and Debian include.
 
 - Wall screen: `http://SERVER:8080`
-- Phones: `http://SERVER:8080/phone` (the first visit asks you to create a parent PIN)
+- Phones: `http://SERVER:8080/phone` (each parent has a profile with their own PIN)
 
 ## Install from GitHub (recommended)
 
@@ -58,10 +58,12 @@ The backups are on the same disk, so also copy them to another computer now and 
 4. `sudo tar xzf family-data.tar.gz -C /var/lib/familywall`
 5. `sudo chown -R familywall:familywall /var/lib/familywall` and `sudo systemctl start familywall`
 
-## Forgot the parent PIN?
+## Forgot a PIN?
+
+Another parent can set a new one: Family, tap the name, then Set a new PIN. If nobody can sign in, clear them all:
 
     sudo systemctl stop familywall
-    sudo python3 -c "import sqlite3; d=sqlite3.connect('/var/lib/familywall/familywall.db'); d.execute(\"DELETE FROM settings WHERE key='pin'\"); d.commit()"
+    sudo python3 -c "import sqlite3; d=sqlite3.connect('/var/lib/familywall/familywall.db'); d.execute(\"DELETE FROM settings WHERE key='pin'\"); d.execute('UPDATE people SET pin=NULL'); d.commit()"
     sudo chown -R familywall:familywall /var/lib/familywall
     sudo systemctl start familywall
 
