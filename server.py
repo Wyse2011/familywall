@@ -115,7 +115,7 @@ COLUMNS = [("people", "topic", "TEXT"), ("events", "finish", "TEXT"), ("events",
            ("events", "skips", "TEXT"), ("chores", "alert", "TEXT"), ("chores", "snooze", "TEXT"), ("chores", "alerted", "TEXT"),
            ("events", "private", "INTEGER"), ("events", "remind", "INTEGER"), ("events", "told", "TEXT"),
            ("labels", "banner", "INTEGER"), ("chores", "check_it", "INTEGER"), ("done", "pending", "INTEGER"),
-           ("people", "goal", "INTEGER"), ("people", "cheer", "TEXT"), ("people", "track", "TEXT")]
+           ("people", "goal", "INTEGER"), ("people", "cheer", "TEXT"), ("people", "track", "TEXT"), ("quests", "days", "TEXT")]
 
 
 def fetch_json(url, body=None):
@@ -310,6 +310,8 @@ def due_on(c, day):
     if c["repeat"] == "monthly":
         months = (day.year - start.year) * 12 + day.month - start.month
         return months % c["every"] == 0 and day.day == min(start.day, calendar.monthrange(day.year, day.month)[1])
+    if c["repeat"] == "daily":  # every so many days
+        return (day - start).days % c["every"] == 0
     if c["days"][(day.weekday() + 1) % 7] != "1":
         return False
     if not start or c["every"] == 1:
@@ -647,6 +649,7 @@ class Store:
         os.makedirs(self.scenes, exist_ok=True)
         self.wake = threading.Event()
         self.fails = {}
+        self.quiet = False  # no phone alerts while bringing in a whole calendar
         self.me = None  # the signed-in parent for the request being handled
         self.token = ""
         if self.get("seeded") is None:
@@ -817,9 +820,10 @@ class Store:
 
     def quests_today(self, today):
         self.pick_quests(today)
-        quests = self.rows("SELECT id,title,icon,quarters,kind,team FROM quests WHERE active=1 AND (kind='always' OR id IN "
+        weekday = (dt.date.fromisoformat(today).weekday() + 2) % 7 or 7  # Sunday is 1, as SQL counts letters
+        quests = self.rows("SELECT id,title,icon,quarters,kind,team FROM quests WHERE active=1 AND ((kind='always' AND substr(COALESCE(days,'1111111'),?,1)='1') OR id IN "
                            "(SELECT quest FROM quest_days WHERE day=?) OR (kind='once' AND id NOT IN "
-                           "(SELECT quest FROM quest_log WHERE done=1 AND day<?))) ORDER BY kind='once' DESC,kind,id", today, today)
+                           "(SELECT quest FROM quest_log WHERE done=1 AND day<?))) ORDER BY kind='once' DESC,kind,id", weekday, today, today)
         for q in quests:
             q["who"] = self.rows("SELECT person,done FROM quest_log WHERE day=? AND quest=?", today, q["id"])
         return quests
@@ -854,7 +858,7 @@ class Store:
                 "banners": self.banners(now), **self.extras(now, first, last, parent),
                 "labels": self.rows("SELECT id,name,icon,color,COALESCE(banner,0) AS banner FROM labels WHERE active=1 ORDER BY id"),
                 "quests": self.quests_today(today),
-                "allQuests": self.rows("SELECT id,title,icon,quarters,kind,team FROM quests WHERE active=1 "
+                "allQuests": self.rows("SELECT id,title,icon,quarters,kind,team,days FROM quests WHERE active=1 "
                                        "AND NOT (kind='once' AND id IN (SELECT quest FROM quest_log WHERE done=1 AND day<?)) "
                                        "ORDER BY kind,id", today) if parent else [],
                 "recipes": self.rows("SELECT id,title,icon,serves,minutes,(SELECT ROUND(AVG(score),1) FROM ratings WHERE recipe=r.id) AS rating,"
@@ -1779,6 +1783,8 @@ class Store:
         threading.Thread(target=send, daemon=True).start()
 
     def alert_event(self, values, before):
+        if self.quiet:
+            return
         same = before and all(before[k] == values[k] for k in ("day", "start", "finish", "title", "place", "repeat", "every", "days", "until"))
         old = people_of(before) if before else []
         day = dt.date.fromisoformat(values["day"])
@@ -1985,7 +1991,10 @@ class Store:
         elif kind == "quest":
             if body.get("when") not in ("always", "random", "once"):
                 raise Bad("Pick when it shows up.")
-            values = {"title": text(body, "title"), "icon": extra(body, "icon", 40),
+            days = body.get("days") if body["when"] == "always" else None
+            if days is not None and (not isinstance(days, str) or not re.fullmatch(r"[01]{7}", days) or "1" not in days):
+                raise Bad("Pick at least one day.")
+            values = {"title": text(body, "title"), "icon": extra(body, "icon", 40), "days": days,
                       "quarters": whole(body, "stars", 1, 400), "kind": body["when"], "team": int(body.get("team") is True)}
             table = "quests"
         elif kind == "list":
@@ -2039,10 +2048,10 @@ class Store:
         """Saves a routine or chore. Everyone picked gets their own copy to check off."""
         kind, repeat = body.get("type", "routine"), body.get("repeat", "weekly")
         slot, days = body.get("slot") or None, body.get("days") or "0000000"
-        if kind not in ("routine", "chore") or repeat not in ("once", "weekly", "monthly") \
+        if kind not in ("routine", "chore") or repeat not in ("once", "daily", "weekly", "monthly") \
                 or slot not in (None, "morning", "afternoon", "evening"):
             raise Bad("Pick how often it repeats.")
-        if kind == "routine":
+        if kind == "routine" and repeat != "daily":
             repeat = "weekly"
         if not isinstance(days, str) or not re.fullmatch(r"[01]{7}", days) or (repeat == "weekly" and "1" not in days):
             raise Bad("Pick at least one day.")
@@ -2054,9 +2063,9 @@ class Store:
         who = list(dict.fromkeys(self.person(p)["id"] for p in who))
         values = {"title": text(body, "title"), "icon": extra(body, "icon", 40), "notes": extra(body, "notes", 300),
                   "quarters": whole(body, "stars", 0, 400), "kind": kind, "repeat": repeat, "days": days,
-                  "every": whole(body, "every", 1, 12) if kind == "chore" and "every" in body else 1,
+                  "every": whole(body, "every", 1, 12) if (kind == "chore" or repeat == "daily") and "every" in body else 1,
                   "alert": clock_of(body, "alert"), "alerted": None, "check_it": int(body.get("check") is True), "snooze": None,
-                  "slot": slot, "start": None if kind == "routine" else
+                  "slot": slot, "start": None if kind == "routine" and repeat != "daily" and not body.get("start") else
                   day_of(body.get("start") or dt.date.today().isoformat()).isoformat()}
         if body.get("id"):
             old = self.one("SELECT * FROM chores WHERE id=? AND active=1", whole(body, "id", 1, 2 ** 53))
@@ -2068,7 +2077,7 @@ class Store:
                             [mine] + list(values.values()) + [old["id"]])
         for person in who:
             row = self.one("SELECT topic FROM people WHERE id=?", person)
-            if row["topic"] and not (self.me and self.me["id"] == person):
+            if row["topic"] and not (self.me and self.me["id"] == person) and not self.quiet:
                 self.alert(row["topic"], "New on your list", values["title"])
             self.db.execute("INSERT INTO chores(person,%s) VALUES(?%s)" % (",".join(values), ",?" * len(values)),
                             [person] + list(values.values()))
@@ -2141,6 +2150,54 @@ class Store:
         self.db.execute("DELETE FROM people WHERE kid=1 OR active=0")  # parents keep their sign-ins
         return {}
 
+    def do_bring_in(self, body):
+        """Replaces the calendar, chores, rewards, stars and shopping with a family's own, from a file they picked.
+        People keep their sign-ins and pictures. Everything happens in one step, so a bad file changes nothing."""
+        data = body.get("data")
+        if not isinstance(data, dict) or data.get("familywall") != 1 or not all(isinstance(data.get(k, []), list) for k in ("people", "labels", "events", "chores", "quests")):
+            raise Bad("That isn't a Family Wall data file.")
+        self.db.commit()
+        self.backup("before-import-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
+        for table in ("requests", "done", "quest_log", "quest_days", "quests", "timers", "shopping", "ledger", "events", "chores", "rewards"):
+            self.db.execute("DELETE FROM " + table)
+        self.db.execute("UPDATE people SET goal=NULL")
+        self.badge_memo, self.quiet = {}, True
+        try:
+            who, left = {}, self.rows("SELECT id,name,kid,pics,cheer FROM people WHERE active=1 ORDER BY id")
+            for names in (lambda p: [p["name"]], lambda p: p.get("was") or [], lambda p: None):  # same name first, then its old name, then anyone
+                for p in data.get("people", []):
+                    if p["name"] in who:
+                        continue
+                    found = next((x for x in left if bool(x["kid"]) == bool(p.get("kid")) and (names(p) is None or x["name"] in names(p))), None)
+                    if found:
+                        left.remove(found)
+                        who[p["name"]] = found["id"]
+            for p in data.get("people", []):
+                self.do_save(dict({k: p[k] for k in ("name", "color", "kid", "pics") if k in p}, kind="person", id=who.get(p["name"])))
+                who.setdefault(p["name"], self.one("SELECT MAX(id) n FROM people")["n"])
+            for x in left:
+                if x["kid"]:
+                    self.db.execute("DELETE FROM people WHERE id=?", (x["id"],))
+            labels = {r["name"]: r["id"] for r in self.rows("SELECT id,name FROM labels WHERE active=1")}
+            for item in data.get("labels", []):
+                if item["name"] not in labels:
+                    self.do_save(dict(item, kind="label"))
+                    labels[item["name"]] = self.one("SELECT MAX(id) n FROM labels")["n"]
+            for e in data.get("events", []):
+                self.do_save(dict(e, kind="event", id=None, people=[who[n] for n in e.get("people", [])], labels=[labels[n] for n in e.get("labels", [])]))
+                made = self.one("SELECT MAX(id) n FROM events")["n"]
+                for day in e.get("skips", []):
+                    self.do_skip_day({"id": made, "on": day})
+            for c in data.get("chores", []):
+                self.do_save(dict(c, kind="chore", id=None, people=[who[n] for n in c["people"]]))
+            for q in data.get("quests", []):
+                self.do_save(dict(q, kind="quest", id=None))
+        except (KeyError, TypeError, AttributeError):
+            raise Bad("Something in that file isn't right, so nothing was changed.")
+        finally:
+            self.quiet = False
+        return {"events": len(data.get("events", [])), "chores": len(data.get("chores", [])), "quests": len(data.get("quests", []))}
+
     # -- backups
     def backup(self, label):
         folder = os.path.join(self.folder, "backups")
@@ -2175,7 +2232,7 @@ OPEN = {"setup", "login", "toggle", "request", "quest", "timer_add", "timer_stop
         "home_press"}
 PARENT = {"decide", "adjust", "ledger", "save", "delete", "reset", "alerts", "alert_test", "options", "place",
           "place_set", "set_pin", "logout", "photo", "skip_day", "check", "album_add", "album_delete", "mail_set", "found_done", "home_set",
-          "home_list", "home_items", "track", "home_here", "recipe_link"}
+          "home_list", "home_items", "track", "home_here", "recipe_link", "bring_in"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -2250,7 +2307,7 @@ class Handler(BaseHTTPRequestHandler):
             size = int(self.headers.get("Content-Length") or 0)
         except ValueError:
             size = -1
-        if not 0 <= size <= {"/api/photo": 90000, "/api/album_add": 4000000}.get(self.path, 40000):
+        if not 0 <= size <= {"/api/photo": 90000, "/api/album_add": 4000000, "/api/bring_in": 1000000}.get(self.path, 40000):
             self.close_connection = True
             return self.reply(413, {"error": "Too large"})
         raw = self.rfile.read(size)

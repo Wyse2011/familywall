@@ -361,13 +361,38 @@ function drawSchool() {
     } }, (l.icon ? l.icon + " " : "") + l.name, el("div", { className: "sub" }, "Shows big on the wall that day, and from 4pm the day before")); }));
 }
 
+/* ---- Bringing in a family's own data from a file ---- */
+function drawBring() {
+  var file = el("input", { type: "file", id: "bring", accept: ".json,application/json", hidden: true, onchange: function () {
+    var r = new FileReader();
+    r.onload = function () {
+      var d; try { d = JSON.parse(r.result); } catch (e) { d = null; }
+      if (!d || d.familywall !== 1) return toast("That isn't a Family Wall data file.");
+      previewBring(d);
+    };
+    if (file.files[0]) r.readAsText(file.files[0]);
+  } });
+  show(el("h1", {}, "Bring in your data"), note("Pick a Family Wall data file. You'll see what's in it before anything changes. The file stays on your own server."), file, wide("Pick the file", function () { file.click(); }, { className: "wide main" }));
+}
+function previewBring(d) {
+  var sure = false;
+  editing = true;
+  function line(n, word) { return el("p", {}, el("b", {}, String(n)), " " + word); }
+  show(el("h1", {}, "Ready to bring in"), el("div", { className: "card" }, el("b", {}, d.people.map(function (p) { return p.name; }).join(", ")), line(d.events.length, "events"), line(d.chores.length, "routines and chores"), line(d.quests.length, "up for grabs")),
+    el("div", { className: "card" }, el("b", {}, "This replaces what's there now"), el("p", { className: "sub" }, "All current events, chores, up for grabs, rewards, shopping items, stars and star history are erased, including any you added yourself. PINs, pictures, recipes, meals, pantry, notes, lists, reminders and settings stay. A backup is saved first.")),
+    el("div", { className: "acts" }, el("button", { className: "lit", onclick: back }, "Cancel"), el("button", { className: "main", onclick: function (e) {
+      if (!sure) { sure = true; e.target.textContent = "Tap again to replace"; return; }
+      api("bring_in", { data: d }).then(function () { editing = false; seen = ""; return load(); }).then(function () { goHome(); toast("Your family's data is in."); }).catch(oops);
+    } }, "Replace everything")));
+}
+
 /* Extra rows at the top of Settings. */
 function connections() {
   function row(pic, name, sub, to) { return el("button", { className: "item row", onclick: jump(to) }, el("span", { className: "emo2" }, pic), el("span", { className: "grow" }, name, el("div", { className: "sub" }, sub)), "›"); }
   return [row("📅", "Google, Apple and other calendars", S.feeds.length ? S.feeds.length + " connected" : "Not set up", "sync"), row("✉️", "Events from email", S.mail.on ? S.mail.user : "Not set up", "mail"), row("🚗", "On the way home", Object.keys(S.tracking).length ? "On" : "Not set up", "arrive"),
-    row("💡", "Smart home and livestock water", S.home ? S.home.items.length + " showing" : "Not set up", "house"), row("🎒", "School days and early dismissal", "Add them to the calendar", "school"), row("🖼️", "Photo slideshow", S.album.length + (S.album.length === 1 ? " photo" : " photos"), "photos"), row("🔳", "Chore codes to print", "Scan one to check off a chore", "codes"),
+    row("💡", "Smart home and livestock water", S.home ? S.home.items.length + " showing" : "Not set up", "house"), row("🎒", "School days and early dismissal", "Add them to the calendar", "school"), row("🖼️", "Photo slideshow", S.album.length + (S.album.length === 1 ? " photo" : " photos"), "photos"), row("🔳", "Chore codes to print", "Scan one to check off a chore", "codes"), row("📥", "Bring in your data", "From a Family Wall data file", "bring"),
     el("label", { className: "check" }, el("input", { type: "checkbox", id: "tell", checked: S.tellDone, onchange: function (e) { act("options", { tellDone: e.target.checked ? 1 : 0 }, "Saved."); } }), "Tell parents' phones each time a kid finishes a chore")];
 }
-var MORE = { checks: drawChecks, meals: drawMeals, pantry: drawPantry, notes: drawNotes, lists: drawLists, remind: drawReminders, photos: drawPhotos, house: drawHouse, sync: drawSync, mail: drawMail, arrive: drawArrive, codes: drawCodes, badges: drawBadges, school: drawSchool };
+var MORE = { checks: drawChecks, meals: drawMeals, pantry: drawPantry, notes: drawNotes, lists: drawLists, remind: drawReminders, photos: drawPhotos, house: drawHouse, sync: drawSync, mail: drawMail, arrive: drawArrive, codes: drawCodes, badges: drawBadges, school: drawSchool, bring: drawBring };
 /* What the + button does on these screens. Elsewhere it opens quick add. */
 var PLUS = { pantry: editPantry, remind: editReminder, sync: editFeed, lists: function () { if (openList) document.getElementById("thing").focus(); else editList(); }, notes: function () { document.getElementById("words").focus(); }, photos: function () { document.getElementById("pics").click(); } };

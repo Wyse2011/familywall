@@ -759,8 +759,8 @@ function grabsList() {
     var some = S.allQuests.filter(function (q) { return q.kind === kind; });
     return [el("h2", {}, title), el("p", { className: "sub", style: { "margin-bottom": "8px" } }, note)].concat(some.map(function (q) {
       var live = S.quests.find(function (x) { return x.id === q.id; }), w = live && live.who[0], by = w && (person(w.person) || {}).name;
-      return el("button", { className: "item row", onclick: function () { editTask({ grabs: true, id: q.id, title: q.title, icon: q.icon, quarters: q.quarters, when: q.kind, team: !!q.team }); } },
-        iconOf(q) && el("span", { style: { "font-size": "24px" } }, iconOf(q)), el("span", { className: "grow" }, q.title, el("div", { className: "sub" }, w ? (w.done ? "Done by " + (q.team ? "everyone" : listNames(live.who.map(function (x) { return (person(x.person) || {}).name; }))) : by + " is on it") : q.team ? "Team: every kid earns the stars" : live ? "Up for grabs today" : "Not drawn today")), stars(q.quarters), starRow(q.quarters));
+      return el("button", { className: "item row", onclick: function () { editTask({ grabs: true, id: q.id, title: q.title, icon: q.icon, quarters: q.quarters, when: q.kind, team: !!q.team, days: q.days || "1111111" }); } },
+        iconOf(q) && el("span", { style: { "font-size": "24px" } }, iconOf(q)), el("span", { className: "grow" }, q.title, el("div", { className: "sub" }, w ? (w.done ? "Done by " + (q.team ? "everyone" : listNames(live.who.map(function (x) { return (person(x.person) || {}).name; }))) : by + " is on it") : q.team ? "Team: every kid earns the stars" : live ? "Up for grabs today" : q.kind === "always" ? dayNames(q.days || "1111111") : "Not drawn today")), stars(q.quarters), starRow(q.quarters));
     }));
   }
   return [].concat(group("One time", "once", "Stays up until someone does it."), group("Every day", "always", "Comes back every morning."),
@@ -790,7 +790,8 @@ function editTask(c) {
   c = c || {};
   var d = { type: c.grabs || (!c.id && folk < 0 && tab === "chores") ? "grabs" : c.kind || "routine", title: c.title || "", icon: c.icon || "", notes: c.notes || "",
     people: c.person ? [c.person] : tab === "chores" && folk > 0 ? [folk] : [], slot: c.slot || "", alert: c.alert || "", every: c.every || 1, start: c.start || S.now.slice(0, 10),
-    each: !c.id || c.days === "1111111", days: c.days || "0111110", repeat: c.repeat || "weekly", stars: String(c.quarters != null ? c.quarters / 4 : .5), when: c.when || "once", team: !!c.team, check: !!c.check_it };
+    each: c.repeat === "daily" && c.kind === "routine" ? "few" : !c.id || c.days === "1111111", days: c.days || "0111110", repeat: c.repeat || "weekly", stars: String(c.quarters != null ? c.quarters / 4 : .5), when: c.when || "once", team: !!c.team, check: !!c.check_it };
+  if (d.type === "grabs" && !c.id) d.days = "1111111";
   if (d.type === "chore" && !c.id) d.each = false;
   var icons = false, sure = false, y = null;
   editing = true;
@@ -805,6 +806,7 @@ function editTask(c) {
     n.value = String(d.every);
     return el("div", {}, el("label", { htmlFor: "t-every" }, "How often"), n);
   }
+  function few() { return el("div", { className: "two" }, every("day", [2, 3, 4, 5, 6, 10, 12]), el("div", {}, box("start", "Starting", "input", { type: "date" }))); }
   function dayPicker() {
     return el("div", { className: "days", style: { "margin-top": "8px" } }, DAYS.map(function (name, i) {
       return el("button", { type: "button", "aria-label": name, "aria-pressed": d.days[i] === "1", onclick: function () { d.days = d.days.slice(0, i) + (d.days[i] === "1" ? "0" : "1") + d.days.slice(i + 1); again(); } }, name.slice(0, 2));
@@ -819,7 +821,9 @@ function editTask(c) {
     if (kid && !(Number.isInteger(q) && q >= (d.type === "grabs" ? 1 : 0))) return toast("Use quarter stars, like 0.25, 0.5 or 1.75.");
     var v = d.type === "grabs" ? { kind: "quest", title: d.title, icon: d.icon, stars: q, when: d.when, team: d.team }
       : { kind: "chore", type: d.type, title: d.title, icon: d.icon, notes: d.notes, people: d.people, slot: d.slot, alert: d.alert || null, stars: kid ? q : 0, start: d.start, every: d.every,
-        check: kid && d.check, repeat: d.type === "routine" ? "weekly" : d.repeat, days: d.type === "routine" && d.each ? "1111111" : d.days };
+        check: kid && d.check, repeat: d.type === "routine" ? (d.each === "few" ? "daily" : "weekly") : d.repeat, days: (d.type === "routine" && d.each) || d.repeat === "daily" ? "1111111" : d.days };
+    if (d.type === "routine" && d.each !== "few") { delete v.start; delete v.every; }
+    if (d.type === "grabs" && d.when === "always") v.days = d.days;
     if (c.id) v.id = c.id;
     api("save", v).then(function () {
       if (tab !== "chores") { leave(); tab = "chores"; }
@@ -834,22 +838,22 @@ function editTask(c) {
     var title = el("input", { id: "t-title", className: "grow", value: d.title, maxLength: 80, placeholder: "What needs doing?", "aria-label": "Title", oninput: function () { d.title = title.value; var b = document.querySelector(".emobtn"); if (!d.icon) b.textContent = guessIcon(d.title) || "🙂"; } });
     var own = icons && el("input", { value: d.icon, maxLength: 40, "aria-label": "Your own emoji", placeholder: "Or type any emoji", oninput: function () { d.icon = own.value.trim(); } });
     show(el("h1", {}, c.id ? "Edit" : "Add a task"), whoDid(c), el("form", { className: "card", onsubmit: save },
-      kinds.length > 0 && el("div", { className: "folks kinds" }, kinds.map(function (k) { return el("button", { type: "button", "aria-pressed": d.type === k[0], onclick: function () { d.type = k[0]; if (k[0] === "chore" && !c.id && d.days === "0111110") d.days = "0000000"; again(); } }, badge(k[2]), el("span", {}, k[1])); })),
+      kinds.length > 0 && el("div", { className: "folks kinds" }, kinds.map(function (k) { return el("button", { type: "button", "aria-pressed": d.type === k[0], onclick: function () { d.type = k[0]; if (k[0] === "grabs") d.days = "1111111"; if (k[0] === "chore" && !c.id && d.days === "0111110") d.days = "0000000"; again(); } }, badge(k[2]), el("span", {}, k[1])); })),
       el("div", { className: "row" }, title, el("button", { type: "button", className: "emobtn", "aria-label": "Pick an emoji", "aria-expanded": icons, onclick: function () { icons = !icons; again(); } }, d.icon || guessIcon(d.title) || "🙂")),
       icons && [el("p", { className: "sub", style: { "margin-top": "8px" } }, "Pick up to three. Kids who use pictures see these big on the wall."), el("div", { className: "emos" }, EMOJI.map(function (x) { return el("button", { type: "button", "aria-pressed": d.icon.indexOf(x) >= 0, onclick: function () { if (d.icon.indexOf(x) >= 0) d.icon = d.icon.replace(x, ""); else if (glyphs(d.icon).length < 3) d.icon += x; else return toast("Three is the most. Tap one to take it off."); again(); } }, x); })), own],
       !grabs && [el("label", {}, "Who"), el("div", { className: "folks" }, el("button", { type: "button", "aria-pressed": all, onclick: function () { d.people = all ? [] : S.people.map(function (p) { return p.id; }); again(); } }, badge("family"), el("span", {}, "Family")),
         S.people.map(function (p) { var at = d.people.indexOf(p.id); return el("button", { type: "button", "aria-pressed": at >= 0, onclick: function () { if (at >= 0) d.people.splice(at, 1); else d.people.push(p.id); again(); } }, face(p), el("span", {}, p.name)); })),
         d.people.length > 1 && el("p", { className: "sub" }, "Each person gets their own copy to check off.")],
-      d.type === "routine" && [el("label", {}, "Which days"), seg("each", [[true, "Every day"], [false, "Select days"]]),
+      d.type === "routine" && [el("label", {}, "Which days"), seg("each", [[true, "Every day"], [false, "Select days"], ["few", "Every few days"]]), d.each === "few" && few(),
         !d.each && [dayPicker(), el("div", { className: "acts", style: { "margin-top": "8px" } }, [["0111110", "School days"], ["1000001", "Weekends"]].map(function (x) { return el("button", { type: "button", onclick: function () { d.days = x[0]; again(); } }, x[1]); }))]],
-      d.type === "chore" && [el("label", {}, "Repeats"), seg("repeat", [["once", "One time"], ["weekly", "Weekly"], ["monthly", "Monthly"]]),
+      d.type === "chore" && [el("label", {}, "Repeats"), seg("repeat", [["once", "One time"], ["daily", "Days"], ["weekly", "Weekly"], ["monthly", "Monthly"]]), d.repeat === "daily" && every("day", [1, 2, 3, 4, 5, 6, 10, 12]),
         d.repeat === "weekly" && [dayPicker(), el("p", { className: "sub", style: { "margin-top": "6px" } }, "Pick one day for once a week, two days for twice a week.")],
         el("div", { className: d.repeat === "once" ? "" : "two" }, d.repeat === "weekly" ? every("week", [1, 2, 3, 4]) : d.repeat === "monthly" ? every("month", [1, 2, 3, 6, 12]) : null, el("div", {}, box("start", d.repeat === "once" ? "Date" : "Starting", "input", { type: "date" }))),
         el("p", { className: "sub", style: { "margin-top": "6px" } }, "If it's missed, it stays on the list until " + (d.repeat === "once" ? "it's done." : "its next turn."))],
       !grabs && [el("label", {}, "Time of day"), seg("slot", SLOTS)],
       !grabs && [el("label", { className: "check" }, el("input", { type: "checkbox", id: "t-alarm", checked: !!d.alert, onchange: function (e) { d.alert = e.target.checked ? "12:00" : ""; again(); } }), "Alert everyone if it's not done in time"),
         d.alert && [box("alert", "Not done by", "input", { type: "time" }), el("p", { className: "sub", style: { "margin-top": "6px" } }, "Takes over the whole wall screen until it's done. Parents with phone alerts turned on also get a message.")]],
-      grabs && [el("label", {}, "When"), seg("when", [["once", "One time"], ["always", "Every day"], ["random", "Random"]])],
+      grabs && [el("label", {}, "When"), seg("when", [["once", "One time"], ["always", "Every day"], ["random", "Random"]]), d.when === "always" && [dayPicker(), el("p", { className: "sub", style: { "margin-top": "6px" } }, "Shows on the days picked here.")]],
       (grabs || !d.people.length || d.people.some(function (id) { return person(id).kid; })) && box("stars", grabs ? "Bonus stars (0.25, 0.5, 1, 2…)" : "Stars for kids (0.25, 0.5, 1, 2…)", "input", { type: "number", step: "0.25", min: "0", inputMode: "decimal" }),
       !grabs && (!d.people.length || d.people.some(function (id) { return person(id).kid; })) && el("label", { className: "check" }, el("input", { type: "checkbox", id: "t-check", checked: d.check, onchange: function (e) { d.check = e.target.checked; } }), "A parent checks it before the stars count"),
       grabs && el("label", { className: "check" }, el("input", { type: "checkbox", checked: d.team, onchange: function (e) { d.team = e.target.checked; } }), "Team task: every kid earns the stars"),

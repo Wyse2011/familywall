@@ -10,6 +10,7 @@
 :root{--ink:#17233f;--on:#fff;--soft:#5a6781;--line:#d3dcea;--page:#e6edf6;--card:#fff;--now:#fff6dc;--nowink:#8a5a00;--empty:#dce3ee;--gold:#f2b01e;--sky:#3d83d1;--u:clamp(9px,1.18vmin,17px)}
 .dark{--ink:#edf2fb;--on:#111a2c;--soft:#a5b3cc;--line:#2c3a56;--page:#0d1423;--card:#18223a;--now:#2b2a2c;--nowink:#f5c65a;--empty:#33425f;--sky:#7db4f0}
 .dark{color-scheme:dark}
+[hidden]{display:none!important}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 html{font-size:var(--u)}
 body{height:100vh;overflow:hidden;background:var(--page);color:var(--ink);font:1.6rem/1.3 Figtree,"Avenir Next","Segoe UI",Roboto,system-ui,sans-serif;user-select:none;-webkit-user-select:none;display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto;gap:1.5rem;padding:2.6rem 2.2rem 2rem}
@@ -187,6 +188,7 @@ html:not(.dark) .wx .moon{fill:#7d8db0}
 .pic1{position:absolute;left:0;top:0;right:0;bottom:0;opacity:0;transition:opacity 2s;overflow:hidden}.pic1.on{opacity:1}.pic1 i{position:absolute;left:-8%;top:-8%;width:116%;height:116%;background:center/cover;filter:blur(30px) brightness(.55)}.pic1 img{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:contain}
 #frametext{position:absolute;left:4rem;bottom:4rem;text-shadow:0 .2rem 1.6rem rgba(0,0,0,.75),0 0 .4rem rgba(0,0,0,.5)}#frametext b{display:block;font-size:11rem;font-weight:300;line-height:1;letter-spacing:-.04em}#frametext span{display:block;font-size:2.8rem;font-weight:600}
 .photo.busy header{min-height:15.5rem}.busy #strip{gap:.7rem}.busy #strip>*{padding:.6rem 1.3rem;font-size:1.7rem}.busy #strip b{font-size:2rem}.busy .banner{font-size:2.2rem!important}
+@media (orientation:portrait){.photo:has(.mixed) header{min-height:15.5rem}#side:has(.mixed){max-height:48vh}.mixed{grid-template-columns:repeat(2,minmax(0,1fr))!important;grid-template-rows:minmax(0,1fr) auto}.mixed .grown .list{max-height:12.5rem}}
 .banner{font-size:2.6rem;padding:1.1rem 2.2rem}.note{max-width:100%;text-align:left}
 .dine{display:block;width:100%;border-radius:1.1rem;padding:.5rem .6rem;font-weight:700;font-size:1.35rem;line-height:1.15;color:var(--soft);background:var(--line);overflow-wrap:anywhere;margin-bottom:.7rem}.dine span{font-size:1.7rem;margin-right:.4rem}
 .meals{flex:1 1 0!important;overflow-y:auto;display:grid;grid-auto-rows:minmax(8rem,1fr);gap:.9rem}.meals button{display:grid;grid-template-columns:16rem 6rem 1fr;align-items:center;gap:1.4rem;background:var(--page);border-radius:1.6rem;padding:.8rem 2rem;font-size:2.4rem;font-weight:700}.meals b{font-size:2rem;color:var(--soft)}.meals .emo{font-size:4.4rem;text-align:center}.meals small{display:block;font-size:1.6rem;font-weight:600;color:var(--soft)}
@@ -347,7 +349,7 @@ function draw() {
     $("sky").replaceChildren(el("div", { className: "big" }, wx(w.now.code, w.now.day), el("b", {}, deg(w.now.temp))), el("span", {}, sky(w.now.code) + ", feels " + deg(w.now.feels)), td ? el("span", {}, "High " + deg(td.high) + "  Low " + deg(td.low)) : "");
   }
   var cards = S.people.filter(function (p) { return p.kid || S.chores.some(function (c) { return c.person === p.id && c.today; }); });
-  $("kids").className = cards.length > 2 ? "many" : "";
+  $("kids").className = (cards.length > 2 ? "many" : "") + (cards.some(function (p) { return p.kid; }) && cards.some(function (p) { return !p.kid; }) ? " mixed" : "");
   $("quests").replaceChildren.apply($("quests"), S.quests.length && kids().length ? [el("h2", {}, "Up for grabs"), el("div", { className: "qs" }, S.quests.map(drawQuest))] : []);
   $("kids").replaceChildren.apply($("kids"), cards.length ? cards.map(drawKid) : [el("div", { className: "kid" }, el("div", { className: "none" }, "Open this address on your phone with /phone on the end to add your kids."))]);
 }
@@ -408,8 +410,8 @@ function drawKid(p) {
         el("span", { className: "t" }, c.title, note && el("small", {}, note)), p.kid && c.quarters ? [el("span", { className: "worth" }, stars(c.quarters)), starRow(c.quarters)] : null);
     })) : [];
   }
-  return el("div", { className: "kid", style: { "--c": p.color } },
-    bank(), p.kid && goalBar(p),
+  return el("div", { className: p.kid ? "kid" : "kid grown", style: { "--c": p.color } },
+    bank(), p.kid ? goalBar(p) : null,
     el("div", { className: "list" }, list.length ? part("routine", "Routines").concat(part("chore", "Chores")) : el("div", { className: "none" }, "Nothing to do today.")));
 }
 function tick(c) {

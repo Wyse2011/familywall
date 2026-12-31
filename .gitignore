@@ -4,3 +4,5 @@ data/
 *.db
 *.db-*
 *.tar.gz
+__pycache__/
+*-data.json

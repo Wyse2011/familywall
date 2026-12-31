@@ -28,6 +28,11 @@ wall and phones by themselves. If it fails its tests or won't start, the old ver
 Anyone who can push to this repository can change what runs on your wall, so protect that GitHub account.
 Never commit family data. It lives only on the server.
 
+## Bring in a family's own data
+
+On the phone page: Settings, Bring in your data. It takes a JSON file with people, events, chores and up-for-grabs tasks, shows what's
+in it, and replaces the sample data after saving a backup. Keep that file private: never add it to this repository.
+
 ## Install by hand
 
 Copy the files over and run `./install.sh`. Run it again with newer files to update. Your data is kept.

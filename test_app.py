@@ -554,6 +554,45 @@ END:VCALENDAR
         s.do_options({"waterLow": 15})
         self.assertEqual(s.water_check(noon), 12)
 
+    def test_every_few_days_and_grabs_on_some_days(self):
+        s, a = self.s, self.kids[0]
+        s.do_save({"kind": "chore", "type": "routine", "title": "Shower", "people": [a], "stars": 1, "repeat": "daily", "every": 2, "start": "2027-01-01", "days": "1111111"})
+        c = s.one("SELECT * FROM chores WHERE title='Shower'")
+        self.assertEqual([d for d in range(1, 8) if server.due_on(c, dt.date(2027, 1, d))], [1, 3, 5, 7])
+        s.do_save({"kind": "quest", "title": "Pet bowls", "stars": 2, "when": "always", "days": "0000010"})
+        shown = lambda day: "Pet bowls" in [q["title"] for q in s.quests_today(day)]
+        self.assertEqual([shown("2027-01-%02d" % d) for d in range(1, 9)], [True] + [False] * 6 + [True])  # Fridays
+
+    def test_bringing_in_a_familys_data(self):
+        s = self.s
+        people = {p["name"]: p for p in self.state()["people"]}
+        s.do_photo({"person": people["Mia"]["id"], "data": server.base64.b64encode(b"\xff\xd8\xffpic").decode()})
+        s.do_note_add({"text": "Keep me"})
+        dad = people["Dad"]["id"]
+        s.do_alerts({"person": dad, "on": True})
+        mine = {"familywall": 1, "people": [{"name": "Dad", "color": "#112233", "kid": False}, {"name": "Ann", "was": ["Mia"], "color": "#445566", "kid": True, "pics": True},
+                {"name": "Sam", "was": ["Mom"], "color": "#445566", "kid": False}],
+                "labels": [{"name": "Farm", "icon": "🐐", "color": "#445566"}],
+                "events": [{"title": "Class", "day": "2027-01-04", "start": "08:00", "finish": "15:00", "people": ["Ann"], "labels": ["School", "Farm"], "repeat": "weekly",
+                            "days": "0111100", "skips": ["2027-01-05"]}, {"title": "Work", "day": DAY.isoformat(), "people": ["Dad"]}],
+                "chores": [{"type": "routine", "title": "Teeth", "people": ["Ann", "Sam"], "stars": 1, "days": "1111111", "slot": "morning"}],
+                "quests": [{"title": "Trash", "stars": 2, "when": "always"}]}
+        with s.db:
+            self.assertEqual(s.do_bring_in({"data": mine})["events"], 2)
+        now = self.state()
+        self.assertEqual(sorted(p["name"] for p in now["people"]), ["Ann", "Dad", "Sam"])
+        ann = next(p for p in now["people"] if p["name"] == "Ann")
+        self.assertEqual((ann["id"], bool(ann["photo"]), ann["pics"], ann["balance"]), (people["Mia"]["id"], True, 1, 0))
+        self.assertEqual((next(p["id"] for p in now["people"] if p["name"] == "Dad"), self.sent), (dad, []))  # same person, and no flood of alerts
+        week = [e["on"] for e in s.events_between(dt.date(2027, 1, 4), dt.date(2027, 1, 8)) if e["title"] == "Class"]
+        self.assertEqual(week, ["2027-01-04", "2027-01-06", "2027-01-07"])
+        self.assertEqual(([c["title"] for c in now["chores"]], now["rewards"], len(now["notes"])), (["Teeth", "Teeth"], [], 1))
+        bad = dict(mine, events=[{"title": "Oops", "day": "2027-01-04", "people": ["Nobody"]}])
+        with self.assertRaises(server.Bad):
+            with s.db:
+                s.do_bring_in({"data": bad})
+        self.assertEqual(len(self.state()["chores"]), 2)  # nothing changed
+
     def test_early_dismissal_banner(self):
         label = next(n["id"] for n in self.state()["labels"] if n["banner"])
         tomorrow = (DAY + dt.timedelta(1)).isoformat()

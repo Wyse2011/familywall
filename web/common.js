@@ -124,6 +124,7 @@ function dayNames(mask) {
 function repeats(c) {
   var day = c.start ? +c.start.slice(8) : 0, end = day % 10 === 1 && day !== 11 ? "st" : day % 10 === 2 && day !== 12 ? "nd" : day % 10 === 3 && day !== 13 ? "rd" : "th";
   if (c.repeat === "once") return "One time";
+  if (c.repeat === "daily") return c.every === 1 ? "Every day" : c.every === 2 ? "Every other day" : "Every " + c.every + " days";
   if (c.repeat === "monthly") return (c.every === 12 ? "Every year in " + MONTHS[+c.start.slice(5, 7) - 1] : c.every > 1 ? "Every " + c.every + " months" : "Monthly") + " on the " + day + end;
   return c.every > 1 ? "Every " + c.every + " weeks on " + dayNames(c.days) : dayNames(c.days);
 }
