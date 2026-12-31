@@ -329,7 +329,7 @@ class Store:
                            for t in self.rows("SELECT * FROM timers WHERE ends>? ORDER BY ends", time.time() - 600)],
                 "shopping": self.rows("SELECT id,title,done FROM shopping ORDER BY done,id"),
                 "weather": self.weather, "town": json.loads(self.get("place") or "{}").get("name"),
-                "weatherFailed": self.weather_failed, "theme": self.get("theme") or "auto", "randomCount": self.random_count(),
+                "weatherFailed": self.weather_failed, "family": self.get("familyName") or "Our family", "theme": self.get("theme") or "auto", "randomCount": self.random_count(),
                 "version": self.version, "release": self.release,
                 "pinSet": self.get("pin") is not None, "parent": parent}
 
@@ -528,7 +528,10 @@ class Store:
         return {}
 
     def do_options(self, body):
-        self.put("randomCount", str(whole(body, "randomCount", 0, 6)))
+        if "familyName" in body:
+            self.put("familyName", text(body, "familyName", 30))
+        if "randomCount" in body:
+            self.put("randomCount", str(whole(body, "randomCount", 0, 6)))
         return {}
 
     def do_place_set(self, body):

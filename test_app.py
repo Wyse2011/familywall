@@ -136,6 +136,11 @@ class Checks(unittest.TestCase):
         with self.assertRaises(server.Bad):
             self.s.do_event_details({"id": 99999, "place": "x"})
 
+    def test_family_name(self):
+        self.s.do_options({"randomCount": 3})
+        self.s.do_options({"familyName": "The Smiths"})
+        self.assertEqual((self.state()["family"], self.state()["randomCount"]), ("The Smiths", 3))
+
     def test_only_newly_added_people_get_alerts(self):
         adults = [p["id"] for p in self.state()["people"] if not p["kid"]]
         topics = [self.s.do_alerts({"person": p, "on": True})["topic"] for p in adults]
