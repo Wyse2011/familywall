@@ -1,1 +1,72 @@
-# familywall
+# Family Wall
+
+A wall calendar with chores and stars. It needs only Python 3, which Ubuntu and Debian include.
+
+- Wall screen: `http://SERVER:8080`
+- Phones: `http://SERVER:8080/phone` (the first visit asks you to create a parent PIN)
+
+## Install from GitHub (recommended)
+
+Inside a new Debian container, as root:
+
+    apt update && apt install -y git
+    git clone https://github.com/Wyse2011/familywall.git
+    cd familywall
+    ./install.sh
+
+It then checks GitHub every five minutes. A new version on `main` is tested, installed, and picked up by the
+wall and phones by themselves. If it fails its tests or won't start, the old version and its data stay in place.
+
+- Check now: `systemctl start familywall-update`
+- See what happened: `journalctl -u familywall-update -n 30`
+- Changes to `install.sh` or `update.sh` are not applied automatically: `git pull && ./install.sh`
+
+**Private repository:** first run `ssh-keygen -t ed25519 -N "" -f /root/.ssh/id_ed25519`, add the contents of
+`/root/.ssh/id_ed25519.pub` under the repository's Settings > Deploy keys (leave write access off), and clone
+`git@github.com:Wyse2011/familywall.git` instead.
+
+Anyone who can push to this repository can change what runs on your wall, so protect that GitHub account.
+Never commit family data. It lives only on the server.
+
+## Install by hand
+
+Copy the files over and run `./install.sh`. Run it again with newer files to update. Your data is kept.
+A server set to UTC is changed to America/Denver; for another zone, `TIMEZONE=America/Chicago ./install.sh`.
+
+## Outside services
+
+- Weather: Open-Meteo, plus US alerts from the National Weather Service. They receive your town's coordinates.
+- Phone alerts (off by default): ntfy.sh carries the event title and time.
+
+## Where things are
+
+| What | Where |
+|---|---|
+| App | `/opt/familywall` |
+| Data | `/var/lib/familywall/familywall.db` |
+| Daily backups (last 30 days) | `/var/lib/familywall/backups` |
+| Logs | `journalctl -u familywall` |
+
+The backups are on the same disk, so also copy them to another computer now and then.
+
+## Move to another computer
+
+1. On the old one: `sudo systemctl stop familywall`, then
+   `sudo tar czf family-data.tar.gz -C /var/lib/familywall .` and copy that file across.
+2. On the new one, install the app, then run `sudo systemctl stop familywall`.
+3. Clear the sample data: `sudo find /var/lib/familywall -mindepth 1 -delete`
+4. `sudo tar xzf family-data.tar.gz -C /var/lib/familywall`
+5. `sudo chown -R familywall:familywall /var/lib/familywall` and `sudo systemctl start familywall`
+
+## Forgot the parent PIN?
+
+    sudo systemctl stop familywall
+    sudo python3 -c "import sqlite3; d=sqlite3.connect('/var/lib/familywall/familywall.db'); d.execute(\"DELETE FROM settings WHERE key='pin'\"); d.commit()"
+    sudo chown -R familywall:familywall /var/lib/familywall
+    sudo systemctl start familywall
+
+Then open the phone page and create a new one right away.
+
+## Safety
+
+Do not forward port 8080 on your router: the connection is not encrypted. For access away from home, use Tailscale.

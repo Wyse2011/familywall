@@ -1,0 +1,758 @@
+#!/usr/bin/env python3
+"""Family Wall: calendar, chores and stars. Python standard library only.
+
+Stars are stored as whole quarter-stars (1 star = 4) so balances never drift.
+Every change to a balance is a row in `ledger`; the balance is the sum.
+"""
+import argparse
+import datetime as dt
+import hashlib
+import hmac
+import json
+import os
+import random
+import re
+import secrets
+import sqlite3
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlencode, urlparse
+from urllib.request import Request, urlopen
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PAGES = {
+    "/": ("wall.html", "text/html; charset=utf-8"),
+    "/phone": ("phone.html", "text/html; charset=utf-8"),
+    "/common.js": ("common.js", "text/javascript; charset=utf-8"),
+    "/manifest.json": ("manifest.json", "application/manifest+json"),
+    "/icon.svg": ("icon.svg", "image/svg+xml"),
+}
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, created REAL);
+CREATE TABLE IF NOT EXISTS people(id INTEGER PRIMARY KEY, name TEXT NOT NULL,
+  color TEXT NOT NULL, kid INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS chores(id INTEGER PRIMARY KEY, person INTEGER NOT NULL REFERENCES people(id),
+  title TEXT NOT NULL, quarters INTEGER NOT NULL, days TEXT NOT NULL DEFAULT '1111111',
+  active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS done(chore INTEGER NOT NULL REFERENCES chores(id), day TEXT NOT NULL,
+  quarters INTEGER NOT NULL, PRIMARY KEY(chore, day));
+CREATE TABLE IF NOT EXISTS ledger(id INTEGER PRIMARY KEY, person INTEGER NOT NULL REFERENCES people(id),
+  quarters INTEGER NOT NULL, reason TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS rewards(id INTEGER PRIMARY KEY, title TEXT NOT NULL,
+  quarters INTEGER NOT NULL, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS requests(id INTEGER PRIMARY KEY, person INTEGER NOT NULL REFERENCES people(id),
+  title TEXT NOT NULL, quarters INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'pending', at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS events(id INTEGER PRIMARY KEY, title TEXT NOT NULL, day TEXT NOT NULL,
+  start TEXT, person INTEGER REFERENCES people(id), weekly INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS quests(id INTEGER PRIMARY KEY, title TEXT NOT NULL, quarters INTEGER NOT NULL,
+  kind TEXT NOT NULL DEFAULT 'always', team INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS quest_days(day TEXT NOT NULL, quest INTEGER NOT NULL REFERENCES quests(id),
+  PRIMARY KEY(day, quest));
+CREATE TABLE IF NOT EXISTS quest_log(day TEXT NOT NULL, quest INTEGER NOT NULL REFERENCES quests(id),
+  person INTEGER NOT NULL REFERENCES people(id), done INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(day, quest, person));
+CREATE TABLE IF NOT EXISTS timers(id INTEGER PRIMARY KEY, name TEXT NOT NULL, ends REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS shopping(id INTEGER PRIMARY KEY, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0);
+"""
+# Columns added after the first release. Only ever add here, so older data keeps working.
+COLUMNS = [("people", "topic", "TEXT")]
+
+
+def fetch_json(url, body=None):
+    data = json.dumps(body).encode() if body is not None else None
+    headers = {"User-Agent": "FamilyWall/1.0 (home calendar)", "Content-Type": "application/json"}
+    with urlopen(Request(url, data, headers), timeout=15) as res:
+        return json.loads(res.read(2000000))
+
+
+def app_version():
+    digest = hashlib.sha256()
+    for name in ["server.py"] + sorted("web/" + p[0] for p in PAGES.values()):
+        with open(os.path.join(HERE, name), "rb") as f:
+            digest.update(f.read())
+    try:
+        with open(os.path.join(HERE, "COMMIT")) as f:
+            label = f.read().strip()[:7]
+    except OSError:
+        label = "installed by hand"
+    return digest.hexdigest()[:12], label
+
+
+def find_places(query):
+    found = fetch_json("https://geocoding-api.open-meteo.com/v1/search?" +
+                       urlencode({"name": query, "count": 6, "language": "en"}))
+    return [{"name": ", ".join(x for x in (p.get("name"), p.get("admin1") or p.get("country")) if x),
+             "lat": p["latitude"], "lon": p["longitude"]} for p in found.get("results", [])]
+
+
+def fetch_weather(place):
+    spot = {"latitude": place["lat"], "longitude": place["lon"], "timezone": "auto"}
+    raw = fetch_json("https://api.open-meteo.com/v1/forecast?" + urlencode(dict(
+        spot, temperature_unit="fahrenheit", wind_speed_unit="mph", precipitation_unit="inch", forecast_days=7,
+        current="temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,is_day",
+        hourly="temperature_2m,precipitation_probability,weather_code,is_day",
+        daily="weather_code,temperature_2m_max,temperature_2m_min,sunrise,sunset,snowfall_sum,"
+              "precipitation_probability_max,wind_gusts_10m_max")))
+    c, h, d = raw["current"], raw["hourly"], raw["daily"]
+    start = next((i for i, t in enumerate(h["time"]) if t >= c["time"][:13]), 0)
+    out = {"place": place["name"], "at": c["time"], "alerts": [], "aqi": None,
+           "now": {"temp": c["temperature_2m"], "feels": c["apparent_temperature"], "code": c["weather_code"],
+                   "wind": c["wind_speed_10m"], "from": c["wind_direction_10m"], "gust": c["wind_gusts_10m"],
+                   "day": c["is_day"]},
+           "hours": [{"t": h["time"][i], "temp": h["temperature_2m"][i], "rain": h["precipitation_probability"][i],
+                      "code": h["weather_code"][i], "day": h["is_day"][i]}
+                     for i in range(start, min(start + 24, len(h["time"])))],
+           "days": [{"on": d["time"][i], "code": d["weather_code"][i], "high": d["temperature_2m_max"][i],
+                     "low": d["temperature_2m_min"][i], "sunrise": d["sunrise"][i], "sunset": d["sunset"][i],
+                     "snow": d["snowfall_sum"][i], "rain": d["precipitation_probability_max"][i],
+                     "gust": d["wind_gusts_10m_max"][i]} for i in range(len(d["time"]))]}
+    # Extras: the forecast still shows if either of these is down.
+    try:
+        air = fetch_json("https://air-quality-api.open-meteo.com/v1/air-quality?" + urlencode(dict(spot, current="us_aqi")))
+        out["aqi"] = air["current"]["us_aqi"]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    try:
+        alerts = fetch_json("https://api.weather.gov/alerts/active?point=%.4f,%.4f" % (place["lat"], place["lon"]))
+        out["alerts"] = [{"event": str(a["properties"]["event"])[:80],
+                          "headline": str(a["properties"].get("headline") or "")[:300]}
+                         for a in alerts.get("features", [])[:5]]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return out
+
+
+class Bad(Exception):
+    def __init__(self, message, code=400):
+        super().__init__(message)
+        self.code = code
+
+
+def text(body, key, limit=80):
+    value = body.get(key)
+    if not isinstance(value, str) or not value.strip():
+        raise Bad("Please fill in the %s." % key)
+    return value.strip()[:limit]
+
+
+def whole(body, key, low, high):
+    value = body.get(key)
+    if isinstance(value, bool) or not isinstance(value, int) or not low <= value <= high:
+        raise Bad("That %s isn't valid." % key)
+    return value
+
+
+def day_of(value):
+    try:
+        if not isinstance(value, str) or len(value) != 10:
+            raise ValueError
+        return dt.date.fromisoformat(value)
+    except ValueError:
+        raise Bad("That date isn't valid.")
+
+
+class Store:
+    def __init__(self, folder):
+        os.makedirs(folder, exist_ok=True)
+        self.folder = folder
+        self.lock = threading.RLock()
+        self.db = sqlite3.connect(os.path.join(folder, "familywall.db"), check_same_thread=False)
+        self.db.row_factory = sqlite3.Row
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.execute("PRAGMA synchronous=FULL")
+        self.db.execute("PRAGMA foreign_keys=ON")
+        self.db.executescript(SCHEMA)
+        for table, column, kind in COLUMNS:
+            if column not in {c["name"] for c in self.rows("PRAGMA table_info(%s)" % table)}:
+                self.db.execute("ALTER TABLE %s ADD COLUMN %s %s" % (table, column, kind))
+        self.db.commit()
+        self.version, self.release = app_version()
+        self.weather = json.loads(self.get("weather") or "null")
+        self.wake = threading.Event()
+        self.fails = []
+        if self.get("seeded") is None:
+            with self.db:
+                self.seed()
+                self.put("seeded", "1")
+
+    # -- small helpers
+    def rows(self, sql, *args):
+        return [dict(r) for r in self.db.execute(sql, args)]
+
+    def one(self, sql, *args):
+        row = self.db.execute(sql, args).fetchone()
+        return dict(row) if row else None
+
+    def get(self, key):
+        row = self.one("SELECT value FROM settings WHERE key=?", key)
+        return row["value"] if row else None
+
+    def put(self, key, value):
+        self.db.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (key, value))
+
+    def balance(self, person):
+        return self.one("SELECT COALESCE(SUM(quarters),0) n FROM ledger WHERE person=?", person)["n"]
+
+    def log(self, person, quarters, reason):
+        self.db.execute("INSERT INTO ledger(person,quarters,reason,at) VALUES(?,?,?,?)",
+                        (person, quarters, reason, dt.datetime.now().isoformat(" ", "seconds")))
+
+    def person(self, pid, kid=False):
+        row = self.one("SELECT * FROM people WHERE id=? AND active=1", pid)
+        if not row or (kid and not row["kid"]):
+            raise Bad("That person isn't on the list.")
+        return row
+
+    def seed(self):
+        people = [("Mia", "#0f8f8c", 1), ("Leo", "#d9573f", 1), ("Mom", "#7a5bc7", 0), ("Dad", "#2f6fc4", 0)]
+        ids = [self.db.execute("INSERT INTO people(name,color,kid) VALUES(?,?,?)", p).lastrowid for p in people]
+        mia, leo, mom, dad = ids
+        for person, title, quarters, days in [
+            (mia, "Make bed", 1, "1111111"), (mia, "Feed the dog", 2, "1111111"),
+            (mia, "Homework", 4, "0111110"), (mia, "Clean bathroom", 8, "0000001"),
+            (mia, "Set the table", 2, "1111111"),
+            (leo, "Make bed", 1, "1111111"), (leo, "Brush teeth", 1, "1111111"),
+            (leo, "Pick up toys", 2, "1111111"), (leo, "Take out trash", 6, "0010100"),
+            (leo, "Read 20 minutes", 4, "1111111")]:
+            self.db.execute("INSERT INTO chores(person,title,quarters,days) VALUES(?,?,?,?)",
+                            (person, title, quarters, days))
+        for title, quarters in [("30 minutes of screen time", 12), ("Pick dinner", 20),
+                                ("Movie night", 40), ("Trip to the arcade", 100)]:
+            self.db.execute("INSERT INTO rewards(title,quarters) VALUES(?,?)", (title, quarters))
+        for title, quarters, kind, team in [
+            ("Unload the dishwasher", 4, "always", 0), ("Wipe the counters", 2, "always", 0),
+            ("Match the socks", 3, "random", 0), ("Vacuum the stairs", 4, "random", 0),
+            ("Water the plants", 2, "random", 0), ("Clean the car windows", 6, "random", 0),
+            ("Tidy the living room together", 4, "random", 1)]:
+            self.db.execute("INSERT INTO quests(title,quarters,kind,team) VALUES(?,?,?,?)", (title, quarters, kind, team))
+        for title in ("Milk", "Eggs"):
+            self.db.execute("INSERT INTO shopping(title) VALUES(?)", (title,))
+        self.log(mia, 47, "Starting balance (sample)")
+        self.log(leo, 26, "Starting balance (sample)")
+        today = dt.date.today()
+        for offset, start, title, person, weekly in [
+            (0, "17:30", "Piano lesson", mia, 1), (0, None, "Library books due", None, 0),
+            (1, "15:15", "Dentist", leo, 0), (2, "18:00", "Dinner with Grandma", None, 0),
+            (3, "09:00", "Soccer practice", leo, 1), (4, "13:00", "Birthday party", mia, 0),
+            (5, "08:00", "Early meeting", dad, 0), (6, "19:00", "Book club", mom, 0)]:
+            self.db.execute("INSERT INTO events(title,day,start,person,weekly) VALUES(?,?,?,?,?)",
+                            (title, (today + dt.timedelta(offset)).isoformat(), start, person, weekly))
+
+    # -- reading
+    def events_between(self, first, last):
+        out = []
+        for ev in self.rows("SELECT * FROM events WHERE day<=? AND (weekly=1 OR day>=?)",
+                            last.isoformat(), first.isoformat()):
+            day = dt.date.fromisoformat(ev["day"])
+            if ev["weekly"] and day < first:
+                day += dt.timedelta(((first - day).days + 6) // 7 * 7)
+            while day <= last:
+                out.append(dict(ev, on=day.isoformat()))
+                if not ev["weekly"]:
+                    break
+                day += dt.timedelta(7)
+        return sorted(out, key=lambda e: (e["on"], e["start"] or "", e["title"]))
+
+    def random_count(self):
+        return int(self.get("randomCount") or 2)
+
+    def pick_quests(self, today):
+        """Once a day, draw the random quests, avoiding yesterday's when there are enough others."""
+        if self.get("questDay") == today:
+            return
+        with self.db:
+            pool = [q["id"] for q in self.rows("SELECT id FROM quests WHERE active=1 AND kind='random'")]
+            recent = {q["quest"] for q in self.rows("SELECT quest FROM quest_days WHERE day=?", self.get("questDay") or "")}
+            count = min(self.random_count(), len(pool))
+            fresh = [q for q in pool if q not in recent]
+            random.shuffle(fresh)
+            rest = [q for q in pool if q in recent]
+            random.shuffle(rest)
+            for quest in (fresh + rest)[:count]:
+                self.db.execute("INSERT OR IGNORE INTO quest_days VALUES(?,?)", (today, quest))
+            self.put("questDay", today)
+
+    def quests_today(self, today):
+        self.pick_quests(today)
+        quests = self.rows("SELECT id,title,quarters,kind,team FROM quests WHERE active=1 AND (kind='always' OR id IN "
+                           "(SELECT quest FROM quest_days WHERE day=?)) ORDER BY kind,id", today)
+        for q in quests:
+            q["who"] = self.rows("SELECT person,done FROM quest_log WHERE day=? AND quest=?", today, q["id"])
+        return quests
+
+    def state(self, first, last, parent):
+        now = dt.datetime.now()
+        today = now.date().isoformat()
+        people = self.rows("SELECT id,name,color,kid%s FROM people WHERE active=1 ORDER BY kid DESC,id"
+                           % (",topic" if parent else ""))
+        for p in people:
+            p["balance"] = self.balance(p["id"])
+        finished = {r["chore"] for r in self.rows("SELECT chore FROM done WHERE day=?", today)}
+        chores = self.rows("SELECT id,person,title,quarters,days FROM chores WHERE active=1 ORDER BY id")
+        weekday = (now.weekday() + 1) % 7
+        for c in chores:
+            c["done"] = c["id"] in finished
+            c["today"] = c["days"][weekday] == "1"
+        return {"now": now.isoformat(timespec="seconds"), "people": people, "chores": chores,
+                "rewards": self.rows("SELECT id,title,quarters FROM rewards WHERE active=1 ORDER BY quarters"),
+                "requests": self.rows("SELECT * FROM requests WHERE status='pending' ORDER BY id"),
+                "events": self.events_between(first, last),
+                "quests": self.quests_today(today),
+                "allQuests": self.rows("SELECT id,title,quarters,kind,team FROM quests WHERE active=1 "
+                                       "ORDER BY kind,id") if parent else [],
+                "timers": [{"id": t["id"], "name": t["name"], "left": round(t["ends"] - time.time(), 1)}
+                           for t in self.rows("SELECT * FROM timers WHERE ends>? ORDER BY ends", time.time() - 600)],
+                "shopping": self.rows("SELECT id,title,done FROM shopping ORDER BY done,id"),
+                "weather": self.weather, "theme": self.get("theme") or "auto", "randomCount": self.random_count(),
+                "version": self.version, "release": self.release,
+                "pinSet": self.get("pin") is not None, "parent": parent}
+
+    # -- parent PIN
+    @staticmethod
+    def hash_pin(pin, salt):
+        return hashlib.pbkdf2_hmac("sha256", pin.encode(), bytes.fromhex(salt), 200000).hex()
+
+    def set_pin(self, pin):
+        if not isinstance(pin, str) or not re.fullmatch(r"[0-9]{4,8}", pin):
+            raise Bad("Use 4 to 8 digits for the PIN.")
+        salt = secrets.token_hex(16)
+        self.put("pin", salt + ":" + self.hash_pin(pin, salt))
+        self.db.execute("DELETE FROM sessions")
+
+    def session(self):
+        token = secrets.token_urlsafe(32)
+        self.db.execute("INSERT INTO sessions VALUES(?,?)",
+                        (hashlib.sha256(token.encode()).hexdigest(), time.time()))
+        return {"token": token}
+
+    def is_parent(self, token):
+        return bool(token) and self.one("SELECT 1 x FROM sessions WHERE token=?",
+                                        hashlib.sha256(token.encode()).hexdigest()) is not None
+
+    # -- actions anyone in the house can take
+    def do_setup(self, body):
+        if self.get("pin") is not None:
+            raise Bad("A PIN is already set.", 403)
+        self.set_pin(body.get("pin"))
+        return self.session()
+
+    def do_login(self, body):
+        now = time.time()
+        self.fails = [t for t in self.fails if now - t < 300]
+        if len(self.fails) >= 5:
+            raise Bad("Too many tries. Wait five minutes.", 429)
+        saved, pin = self.get("pin"), body.get("pin")
+        if saved and isinstance(pin, str):
+            salt, digest = saved.split(":")
+            if hmac.compare_digest(self.hash_pin(pin, salt), digest):
+                self.fails = []
+                return self.session()
+        self.fails.append(now)
+        raise Bad("That PIN isn't right.", 403)
+
+    def do_toggle(self, body):
+        chore = self.one("SELECT * FROM chores WHERE id=? AND active=1", body.get("id"))
+        if not chore:
+            raise Bad("That chore is no longer on the list.")
+        want = body.get("done")
+        if not isinstance(want, bool):
+            raise Bad("Missing done.")
+        now = dt.datetime.now()
+        if chore["days"][(now.weekday() + 1) % 7] != "1":
+            raise Bad("That chore isn't due today.")
+        today = now.date().isoformat()
+        was = self.one("SELECT quarters FROM done WHERE chore=? AND day=?", chore["id"], today)
+        if want and not was:
+            self.db.execute("INSERT INTO done VALUES(?,?,?)", (chore["id"], today, chore["quarters"]))
+            self.log(chore["person"], chore["quarters"], chore["title"])
+        elif was and not want:
+            if self.balance(chore["person"]) < was["quarters"]:
+                raise Bad("Those stars have already been spent.")
+            self.db.execute("DELETE FROM done WHERE chore=? AND day=?", (chore["id"], today))
+            self.log(chore["person"], -was["quarters"], "Unchecked: " + chore["title"])
+        return {}
+
+    def do_request(self, body):
+        person = self.person(body.get("person"), kid=True)
+        reward = self.one("SELECT * FROM rewards WHERE id=? AND active=1", body.get("reward"))
+        if not reward:
+            raise Bad("That reward is no longer on the list.")
+        waiting = self.one("SELECT COALESCE(SUM(quarters),0) n FROM requests WHERE person=? AND status='pending'",
+                           person["id"])["n"]
+        if self.balance(person["id"]) - waiting < reward["quarters"]:
+            raise Bad("Not enough stars yet.")
+        self.db.execute("INSERT INTO requests(person,title,quarters,at) VALUES(?,?,?,?)",
+                        (person["id"], reward["title"], reward["quarters"],
+                         dt.datetime.now().isoformat(" ", "seconds")))
+        for adult in self.rows("SELECT topic FROM people WHERE active=1 AND kid=0 AND topic IS NOT NULL"):
+            self.alert(adult["topic"], "Reward request", "%s wants: %s (%g stars)"
+                       % (person["name"], reward["title"], reward["quarters"] / 4))
+        return {}
+
+    def do_quest(self, body):
+        today = dt.date.today().isoformat()
+        quest = next((q for q in self.quests_today(today) if q["id"] == body.get("id")), None)
+        if not quest:
+            raise Bad("That quest isn't up for grabs today.")
+        step, who = body.get("step"), quest["who"]
+        if quest["team"]:
+            if step != "finish" or who:
+                raise Bad("That one is already done today.")
+            for kid in self.rows("SELECT id FROM people WHERE active=1 AND kid=1"):
+                self.db.execute("INSERT INTO quest_log VALUES(?,?,?,1)", (today, quest["id"], kid["id"]))
+                self.log(kid["id"], quest["quarters"], "Team quest: " + quest["title"])
+        elif step == "claim":
+            if who:
+                raise Bad("Someone already claimed that one.")
+            self.db.execute("INSERT INTO quest_log VALUES(?,?,?,0)",
+                            (today, quest["id"], self.person(body.get("person"), kid=True)["id"]))
+        elif step in ("drop", "finish"):
+            if not who or who[0]["done"]:
+                raise Bad("That quest has already changed.")
+            if step == "drop":
+                self.db.execute("DELETE FROM quest_log WHERE day=? AND quest=?", (today, quest["id"]))
+            else:
+                self.db.execute("UPDATE quest_log SET done=1 WHERE day=? AND quest=?", (today, quest["id"]))
+                self.log(who[0]["person"], quest["quarters"], "Quest: " + quest["title"])
+        else:
+            raise Bad("Unknown step.")
+        return {}
+
+    def do_timer_add(self, body):
+        if self.one("SELECT COUNT(*) n FROM timers WHERE ends>?", time.time() - 600)["n"] >= 12:
+            raise Bad("That's a lot of timers. Stop one first.")
+        self.db.execute("DELETE FROM timers WHERE ends<=?", (time.time() - 600,))
+        self.db.execute("INSERT INTO timers(name,ends) VALUES(?,?)",
+                        (text(body, "name", 30), time.time() + whole(body, "seconds", 1, 86400)))
+        return {}
+
+    def do_timer_stop(self, body):
+        self.db.execute("DELETE FROM timers WHERE id=?", (whole(body, "id", 1, 2 ** 53),))
+        return {}
+
+    def do_shop_add(self, body):
+        if self.one("SELECT COUNT(*) n FROM shopping")["n"] >= 300:
+            raise Bad("The list is full. Clear the checked items first.")
+        self.db.execute("INSERT INTO shopping(title) VALUES(?)", (text(body, "title"),))
+        return {}
+
+    def do_shop_check(self, body):
+        self.db.execute("UPDATE shopping SET done=? WHERE id=?",
+                        (int(body.get("done") is True), whole(body, "id", 1, 2 ** 53)))
+        return {}
+
+    def do_shop_clear(self, body):
+        self.db.execute("DELETE FROM shopping WHERE done=1")
+        return {}
+
+    def do_theme(self, body):
+        if body.get("mode") not in ("auto", "light", "dark"):
+            raise Bad("Pick auto, light or dark.")
+        self.put("theme", body["mode"])
+        return {}
+
+    # -- phone alerts through ntfy.sh. The long random topic name is what keeps them private.
+    def alert(self, topic, title, message):
+        def send():
+            try:
+                fetch_json("https://ntfy.sh/", {"topic": topic, "title": title, "message": message})
+            except (OSError, ValueError) as err:
+                print("Alert not sent:", err, flush=True)
+        threading.Thread(target=send, daemon=True).start()
+
+    def alert_event(self, values, before):
+        if before and all(before[k] == values[k] for k in ("person", "day", "start", "title")):
+            return
+        row = self.one("SELECT topic FROM people WHERE id=? AND active=1", values["person"])
+        if row and row["topic"]:
+            day = dt.date.fromisoformat(values["day"])
+            when = day.strftime("%a, %b ") + str(day.day)
+            if values["start"]:
+                hour, minute = int(values["start"][:2]), values["start"][3:]
+                when += " at %d:%s%s" % (hour % 12 or 12, minute, "am" if hour < 12 else "pm")
+            self.alert(row["topic"], "Calendar change" if before else "New on your calendar",
+                       values["title"] + "\n" + when)
+
+    # -- parent actions
+    def do_alerts(self, body):
+        person = self.person(body.get("person"))
+        topic = "familywall-" + secrets.token_hex(12) if body.get("on") is True else None
+        self.db.execute("UPDATE people SET topic=? WHERE id=?", (topic, person["id"]))
+        if topic:
+            return {"topic": topic}
+        return {}
+
+    def do_alert_test(self, body):
+        row = self.one("SELECT topic FROM people WHERE id=? AND active=1", body.get("person"))
+        if not row or not row["topic"]:
+            raise Bad("Turn on alerts for this person first.")
+        self.alert(row["topic"], "Family Wall", "Alerts are working.")
+        return {}
+
+    def do_options(self, body):
+        self.put("randomCount", str(whole(body, "randomCount", 0, 6)))
+        return {}
+
+    def do_place_set(self, body):
+        lat, lon = body.get("lat"), body.get("lon")
+        if not all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (lat, lon)) \
+                or not (-90 <= lat <= 90 and -180 <= lon <= 180):
+            raise Bad("That place isn't valid.")
+        self.put("place", json.dumps({"name": text(body, "name"), "lat": lat, "lon": lon}))
+        self.weather = None
+        self.put("weather", "null")
+        self.wake.set()
+        return {}
+
+    def weather_loop(self):
+        while True:
+            self.wake.clear()
+            with self.lock:
+                saved = self.get("place")
+            wait = 900
+            if saved:
+                try:
+                    fresh = fetch_weather(json.loads(saved))
+                    with self.lock, self.db:
+                        if self.get("place") == saved:
+                            self.weather = fresh
+                            self.put("weather", json.dumps(fresh))
+                except (OSError, ValueError, KeyError, IndexError, TypeError, sqlite3.Error) as err:
+                    print("Weather not updated:", err, flush=True)
+                    wait = 120
+            self.wake.wait(wait)
+
+    def do_decide(self, body):
+        req = self.one("SELECT * FROM requests WHERE id=? AND status='pending'", body.get("id"))
+        if not req:
+            raise Bad("That request was already handled.")
+        if body.get("approve") is True:
+            if self.balance(req["person"]) < req["quarters"]:
+                raise Bad("There aren't enough stars any more.")
+            self.log(req["person"], -req["quarters"], "Reward: " + req["title"])
+            status = "approved"
+        else:
+            status = "declined"
+        self.db.execute("UPDATE requests SET status=? WHERE id=?", (status, req["id"]))
+        return {}
+
+    def do_adjust(self, body):
+        person = self.person(body.get("person"), kid=True)
+        quarters = whole(body, "amount", -4000, 4000)
+        if quarters == 0:
+            raise Bad("Enter how many stars to add or take away.")
+        if self.balance(person["id"]) + quarters < 0:
+            raise Bad("That would take the balance below zero.")
+        self.log(person["id"], quarters, text(body, "reason"))
+        return {}
+
+    def do_ledger(self, body):
+        return {"rows": self.rows("SELECT l.quarters,l.reason,l.at,p.name FROM ledger l JOIN people p "
+                                  "ON p.id=l.person ORDER BY l.id DESC LIMIT 60")}
+
+    def do_save(self, body):
+        kind = body.get("kind")
+        if kind == "person":
+            color = body.get("color")
+            if not isinstance(color, str) or not re.fullmatch(r"#[0-9a-fA-F]{6}", color):
+                raise Bad("Pick a color.")
+            values = {"name": text(body, "name", 24), "color": color, "kid": int(body.get("kid") is True)}
+            table = "people"
+        elif kind == "chore":
+            days = body.get("days")
+            if not isinstance(days, str) or not re.fullmatch(r"[01]{7}", days) or "1" not in days:
+                raise Bad("Pick at least one day.")
+            values = {"title": text(body, "title"), "person": self.person(body.get("person"), kid=True)["id"],
+                      "quarters": whole(body, "stars", 1, 400), "days": days}
+            table = "chores"
+        elif kind == "reward":
+            values = {"title": text(body, "title"), "quarters": whole(body, "stars", 1, 4000)}
+            table = "rewards"
+        elif kind == "event":
+            start = body.get("start") or None
+            if start is not None and not (isinstance(start, str) and
+                                          re.fullmatch(r"([01][0-9]|2[0-3]):[0-5][0-9]", start)):
+                raise Bad("That time isn't valid.")
+            person = body.get("person")
+            values = {"title": text(body, "title"), "day": day_of(body.get("day")).isoformat(), "start": start,
+                      "person": self.person(person)["id"] if person else None,
+                      "weekly": int(body.get("weekly") is True)}
+            table = "events"
+            before = self.one("SELECT * FROM events WHERE id=?", body["id"]) if body.get("id") else None
+            self.alert_event(values, before)
+        elif kind == "quest":
+            if body.get("when") not in ("always", "random"):
+                raise Bad("Pick when it shows up.")
+            values = {"title": text(body, "title"), "quarters": whole(body, "stars", 1, 400),
+                      "kind": body["when"], "team": int(body.get("team") is True)}
+            table = "quests"
+        else:
+            raise Bad("Unknown item.")
+        keys = list(values)
+        if body.get("id"):
+            self.db.execute("UPDATE %s SET %s WHERE id=?" % (table, ",".join(k + "=?" for k in keys)),
+                            [values[k] for k in keys] + [whole(body, "id", 1, 2 ** 53)])
+        else:
+            self.db.execute("INSERT INTO %s(%s) VALUES(%s)" % (table, ",".join(keys), ",".join("?" * len(keys))),
+                            [values[k] for k in keys])
+        return {}
+
+    def do_delete(self, body):
+        kind, item = body.get("kind"), whole(body, "id", 1, 2 ** 53)
+        if kind == "event":
+            self.db.execute("DELETE FROM events WHERE id=?", (item,))
+        elif kind in ("chore", "reward", "person", "quest"):
+            table = {"chore": "chores", "reward": "rewards", "person": "people", "quest": "quests"}[kind]
+            self.db.execute("UPDATE %s SET active=0 WHERE id=?" % table, (item,))
+            if kind == "person":
+                self.db.execute("UPDATE chores SET active=0 WHERE person=?", (item,))
+                self.db.execute("DELETE FROM quest_log WHERE person=? AND done=0", (item,))
+                self.db.execute("UPDATE events SET person=NULL WHERE person=?", (item,))
+                self.db.execute("UPDATE requests SET status='declined' WHERE person=? AND status='pending'", (item,))
+        else:
+            raise Bad("Unknown item.")
+        return {}
+
+    def do_reset(self, body):
+        if body.get("confirm") != "START FRESH":
+            raise Bad("Type START FRESH to confirm.")
+        self.db.commit()
+        self.backup("before-reset-" + dt.datetime.now().strftime("%Y%m%d-%H%M%S"))
+        for table in ("requests", "done", "quest_log", "quest_days", "quests", "timers", "shopping", "ledger",
+                      "events", "chores", "rewards", "people"):
+            self.db.execute("DELETE FROM " + table)
+        return {}
+
+    # -- backups
+    def backup(self, label):
+        folder = os.path.join(self.folder, "backups")
+        os.makedirs(folder, exist_ok=True)
+        target = os.path.join(folder, label + ".db")
+        with self.lock:
+            copy = sqlite3.connect(target + ".part")
+            try:
+                self.db.backup(copy)
+            finally:
+                copy.close()
+        os.replace(target + ".part", target)
+        daily = sorted(f for f in os.listdir(folder) if re.fullmatch(r"\d{4}-\d\d-\d\d\.db", f))
+        for old in daily[:-30]:
+            os.remove(os.path.join(folder, old))
+
+    def backup_loop(self):
+        while True:
+            label = dt.date.today().isoformat()
+            if not os.path.exists(os.path.join(self.folder, "backups", label + ".db")):
+                try:
+                    self.backup(label)
+                except (OSError, sqlite3.Error) as err:
+                    print("Backup failed:", err, flush=True)
+            time.sleep(1800)
+
+
+OPEN = {"setup", "login", "toggle", "request", "quest", "timer_add", "timer_stop", "shop_add", "shop_check",
+        "shop_clear", "theme"}
+PARENT = {"decide", "adjust", "ledger", "save", "delete", "reset", "alerts", "alert_test", "options", "place",
+          "place_set"}
+
+
+class Handler(BaseHTTPRequestHandler):
+    store = None
+    protocol_version = "HTTP/1.1"
+    timeout = 30
+
+    def log_message(self, *args):
+        pass
+
+    def reply(self, code, body, kind="application/json"):
+        data = body if isinstance(body, bytes) else json.dumps(body).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        self.wfile.write(data)
+
+    def token(self):
+        return self.headers.get("X-Parent", "")
+
+    def do_GET(self):
+        url = urlparse(self.path)
+        if url.path in PAGES:
+            name, kind = PAGES[url.path]
+            with open(os.path.join(HERE, "web", name), "rb") as f:
+                return self.reply(200, f.read(), kind)
+        if url.path != "/api/state":
+            return self.reply(404, {"error": "Not found"})
+        try:
+            query = parse_qs(url.query)
+            today = dt.date.today()
+            first = day_of(query["from"][0]) if "from" in query else today
+            last = day_of(query["to"][0]) if "to" in query else first + dt.timedelta(6)
+            if not 0 <= (last - first).days <= 62:
+                raise Bad("That date range is too long.")
+            with self.store.lock:
+                body = self.store.state(first, last, self.store.is_parent(self.token()))
+            self.reply(200, body)
+        except Bad as err:
+            self.reply(err.code, {"error": str(err)})
+
+    def do_POST(self):
+        try:
+            size = int(self.headers.get("Content-Length") or 0)
+        except ValueError:
+            size = -1
+        if not 0 <= size <= 20000:
+            self.close_connection = True
+            return self.reply(413, {"error": "Too large"})
+        raw = self.rfile.read(size)
+        action = self.path[len("/api/"):] if self.path.startswith("/api/") else ""
+        try:
+            if action not in OPEN | PARENT:
+                raise Bad("Not found", 404)
+            # Requiring JSON stops other websites from posting here through a browser.
+            if (self.headers.get("Content-Type") or "").split(";")[0].strip() != "application/json":
+                raise Bad("Send JSON.", 415)
+            try:
+                body = json.loads(raw)
+            except ValueError:
+                raise Bad("Send JSON.")
+            if not isinstance(body, dict):
+                raise Bad("Send JSON.")
+            store = self.store
+            with store.lock:
+                if action in PARENT and not store.is_parent(self.token()):
+                    raise Bad("Enter the parent PIN first.", 401)
+                if action != "place":
+                    with store.db:
+                        out = getattr(store, "do_" + action)(body)
+            if action == "place":  # an internet lookup, so it runs without holding the lock
+                try:
+                    out = {"places": find_places(text(body, "query"))}
+                except (OSError, ValueError, KeyError, TypeError):
+                    raise Bad("Couldn't look that up. Is the internet working?", 502)
+            self.reply(200, dict(out, ok=True))
+        except Bad as err:
+            self.reply(err.code, {"error": str(err)})
+        except sqlite3.Error as err:
+            print("Database error:", err, flush=True)
+            self.reply(400, {"error": "That couldn't be saved."})
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--port", type=int, default=8080)
+    ap.add_argument("--host", default="0.0.0.0")
+    ap.add_argument("--data", default=os.path.join(HERE, "data"))
+    args = ap.parse_args()
+    Handler.store = Store(args.data)
+    threading.Thread(target=Handler.store.backup_loop, daemon=True).start()
+    threading.Thread(target=Handler.store.weather_loop, daemon=True).start()
+    print("Family Wall is running on port %d" % args.port, flush=True)
+    ThreadingHTTPServer((args.host, args.port), Handler).serve_forever()
+
+
+if __name__ == "__main__":
+    main()

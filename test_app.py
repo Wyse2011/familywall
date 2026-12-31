@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Checks run before every automatic update. If any fail, the update is skipped."""
+import datetime as dt
+import os
+import sqlite3
+import sys
+import tempfile
+import time
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import server  # noqa: E402
+
+DAY = dt.date.today()
+
+
+def forecast(url, body=None):
+    if "air-quality" in url:
+        return {"current": {"us_aqi": 31}}
+    if "weather.gov" in url:
+        return {"features": [{"properties": {"event": "Winter Storm Warning", "headline": "Heavy snow expected"}}]}
+    hours = ["%sT%02d:00" % (DAY + dt.timedelta(d), h) for d in range(7) for h in range(24)]
+    days = [(DAY + dt.timedelta(d)).isoformat() for d in range(7)]
+    n = len(hours)
+    return {"current": {"time": "%sT13:15" % DAY, "temperature_2m": 18.4, "apparent_temperature": 6.1, "weather_code": 73,
+                        "wind_speed_10m": 14, "wind_direction_10m": 290, "wind_gusts_10m": 31, "is_day": 1},
+            "hourly": {"time": hours, "temperature_2m": [18 - (i % 24) / 3 for i in range(n)], "is_day": [int(7 < i % 24 < 17) for i in range(n)],
+                       "precipitation_probability": [(i * 7) % 90 for i in range(n)], "weather_code": [[73, 3, 2, 0][i // 5 % 4] for i in range(n)]},
+            "daily": {"time": days, "weather_code": [73, 71, 3, 2, 0, 61, 95], "temperature_2m_max": [21, 17, 25, 33, 38, 41, 36],
+                      "temperature_2m_min": [4, -7, 2, 12, 19, 27, 20], "sunrise": [d + "T08:11" for d in days], "sunset": [d + "T16:52" for d in days],
+                      "snowfall_sum": [4.2, 1.1, 0, 0, 0, 0, 0], "precipitation_probability_max": [90, 60, 10, 5, 0, 45, 70],
+                      "wind_gusts_10m_max": [31, 22, 15, 12, 40, 18, 25]}}
+
+
+class Checks(unittest.TestCase):
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.s = server.Store(self.folder.name)
+        self.sent = []
+        self.s.alert = lambda *a: self.sent.append(a)
+        self.kids = [p["id"] for p in self.state()["people"] if p["kid"]]
+
+    def tearDown(self):
+        self.s.db.close()
+        self.folder.cleanup()
+
+    def state(self, parent=True):
+        return self.s.state(DAY, DAY + dt.timedelta(6), parent)
+
+    def test_chore_stars_never_double(self):
+        c = next(c for c in self.state()["chores"] if c["today"])
+        before = self.s.balance(c["person"])
+        self.s.do_toggle({"id": c["id"], "done": True})
+        self.s.do_toggle({"id": c["id"], "done": True})
+        self.assertEqual(self.s.balance(c["person"]), before + c["quarters"])
+        self.s.do_toggle({"id": c["id"], "done": False})
+        self.assertEqual(self.s.balance(c["person"]), before)
+
+    def test_quests(self):
+        quests = self.state()["quests"]
+        self.assertEqual(sum(q["kind"] == "random" for q in quests), 2)
+        self.assertEqual([q["id"] for q in self.state()["quests"]], [q["id"] for q in quests])  # same all day
+        q = next(q for q in quests if not q["team"])
+        a, b = self.kids[:2]
+        before = self.s.balance(a)
+        self.s.do_quest({"id": q["id"], "step": "claim", "person": a})
+        with self.assertRaises(server.Bad):
+            self.s.do_quest({"id": q["id"], "step": "claim", "person": b})
+        self.s.do_quest({"id": q["id"], "step": "finish"})
+        with self.assertRaises(server.Bad):
+            self.s.do_quest({"id": q["id"], "step": "finish"})
+        self.assertEqual(self.s.balance(a), before + q["quarters"])
+
+    def test_team_quest_pays_every_kid_once(self):
+        self.s.do_save({"kind": "quest", "title": "Rake", "stars": 3, "when": "always", "team": True})
+        q = next(q for q in self.state()["quests"] if q["title"] == "Rake")
+        before = [self.s.balance(k) for k in self.kids]
+        self.s.do_quest({"id": q["id"], "step": "finish"})
+        with self.assertRaises(server.Bad):
+            self.s.do_quest({"id": q["id"], "step": "finish"})
+        self.assertEqual([self.s.balance(k) for k in self.kids], [n + 3 for n in before])
+
+    def test_random_quests_change_each_day(self):
+        first = {q["quest"] for q in self.s.rows("SELECT quest FROM quest_days")} or None
+        self.state()
+        first = {q["quest"] for q in self.s.rows("SELECT quest FROM quest_days")}
+        self.s.pick_quests("2099-01-01")
+        self.assertFalse(first & {q["quest"] for q in self.s.rows("SELECT quest FROM quest_days WHERE day='2099-01-01'")})
+
+    def test_timers_and_shopping(self):
+        self.s.do_timer_add({"name": "Dinner", "seconds": 60})
+        t = self.state()["timers"][0]
+        self.assertTrue(58 < t["left"] <= 60)
+        self.s.do_timer_stop({"id": t["id"]})
+        self.assertEqual(self.state()["timers"], [])
+        self.s.do_shop_add({"title": "Bread"})
+        item = next(i for i in self.state()["shopping"] if i["title"] == "Bread")
+        self.s.do_shop_check({"id": item["id"], "done": True})
+        self.s.do_shop_clear({})
+        self.assertNotIn("Bread", [i["title"] for i in self.state()["shopping"]])
+
+    def test_event_alerts_go_to_the_right_person(self):
+        mom = next(p["id"] for p in self.state()["people"] if p["name"] == "Mom")
+        topic = self.s.do_alerts({"person": mom, "on": True})["topic"]
+        event = {"kind": "event", "title": "Vet", "day": "2027-01-04", "start": "15:15", "person": mom}
+        self.s.do_save(event)
+        self.assertEqual(self.sent, [(topic, "New on your calendar", "Vet\nMon, Jan 4 at 3:15pm")])
+        self.s.do_save(dict(event, person=None))
+        eid = self.s.one("SELECT id FROM events WHERE title='Vet' AND person=?", mom)["id"]
+        self.s.do_save(dict(event, id=eid))
+        self.assertEqual(len(self.sent), 1)
+        self.assertNotIn("topic", self.state(parent=False)["people"][0])
+
+    def test_weather(self):
+        real, server.fetch_json = server.fetch_json, forecast
+        try:
+            w = server.fetch_weather({"name": "Town", "lat": 46.6, "lon": -112.0})
+        finally:
+            server.fetch_json = real
+        self.assertEqual((len(w["days"]), len(w["hours"]), w["hours"][0]["t"][11:], w["aqi"]), (7, 24, "13:00", 31))
+        self.assertEqual(w["alerts"][0]["event"], "Winter Storm Warning")
+
+    def test_first_release_data_still_opens(self):
+        with tempfile.TemporaryDirectory() as folder:
+            db = sqlite3.connect(os.path.join(folder, "familywall.db"))
+            db.executescript("CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT);INSERT INTO settings VALUES('seeded','1');"
+                             "CREATE TABLE people(id INTEGER PRIMARY KEY, name TEXT NOT NULL, color TEXT NOT NULL,"
+                             "kid INTEGER NOT NULL DEFAULT 1, active INTEGER NOT NULL DEFAULT 1);"
+                             "INSERT INTO people(name,color) VALUES('Zoe','#112233');")
+            db.commit()
+            db.close()
+            s = server.Store(folder)
+            self.assertEqual([p["name"] for p in s.state(DAY, DAY, True)["people"]], ["Zoe"])
+            s.db.close()
+
+    def test_reset_and_pin(self):
+        self.s.do_setup({"pin": "4321"})
+        self.state()
+        self.s.do_reset({"confirm": "START FRESH"})
+        self.assertEqual((self.state()["people"], self.state()["quests"]), ([], []))
+        for _ in range(5):
+            with self.assertRaises(server.Bad):
+                self.s.do_login({"pin": "0000"})
+        with self.assertRaises(server.Bad) as locked:
+            self.s.do_login({"pin": "4321"})
+        self.assertEqual(locked.exception.code, 429)
+
+
+if __name__ == "__main__":
+    unittest.main()

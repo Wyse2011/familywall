@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Family Wall</title>
+<link rel="manifest" href="/manifest.json">
+<link rel="icon" href="/icon.svg">
+<meta name="theme-color" content="#17233f">
+<style>
+:root{--ink:#17233f;--on:#fff;--soft:#5a6781;--line:#d3dcea;--page:#e6edf6;--card:#fff;--empty:#dce3ee;--gold:#f2b01e;--red:#b3261e;color-scheme:light}
+.dark{--ink:#edf2fb;--on:#111a2c;--soft:#a5b3cc;--line:#2c3a56;--page:#0d1423;--card:#18223a;--empty:#33425f;--red:#ff9d92;color-scheme:dark}
+*{box-sizing:border-box;margin:0}
+[hidden]{display:none!important}
+body{background:var(--page);color:var(--ink);font:16px/1.4 "Nunito","Avenir Next","Segoe UI",Roboto,system-ui,sans-serif;padding:16px 16px 96px;max-width:640px;margin:auto}
+h1{font-size:26px;line-height:1.2;margin-bottom:12px}h2{font-size:18px;margin:22px 0 8px}
+button,input,select{font:inherit;color:inherit}
+button{border:0;cursor:pointer;border-radius:12px;min-height:44px;padding:0 16px;font-weight:700;background:var(--card)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2f6fc4;outline-offset:1px}
+.main{background:var(--ink);color:var(--on)}.bad{color:var(--red)}
+.card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:10px}
+.row{display:flex;align-items:center;gap:10px}.row .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.sub{color:var(--soft);font-size:14px}
+.item{width:100%;text-align:left;margin-bottom:8px;padding:10px 14px;border-radius:14px;border-left:6px solid var(--c,#5a6781)}
+.stars{display:flex}.star{width:20px;height:20px;display:block}.star-empty{fill:var(--empty)}.star-full{fill:var(--gold)}
+.big{font-size:24px;font-weight:800;font-variant-numeric:tabular-nums}
+label{display:block;font-weight:700;font-size:14px;margin:12px 0 4px}
+input,select{width:100%;min-height:46px;border:1.5px solid var(--line);border-radius:12px;padding:0 12px;background:var(--card);font-size:16px}
+input[type=color]{padding:4px}input[type=checkbox]{width:24px;min-height:24px;flex:none}
+.check{display:flex;align-items:center;gap:10px;min-height:44px}
+.days{display:flex;gap:6px}.days button{flex:1;padding:0;background:var(--page)}.days button[aria-pressed=true]{background:var(--ink);color:var(--on)}
+.acts{display:flex;gap:8px;margin-top:16px}.acts button{flex:1;background:var(--page)}.acts .main{background:var(--ink)}
+#tabs{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);display:flex;padding:6px 8px calc(6px + env(safe-area-inset-bottom))}
+#tabs button{flex:1;padding:0 4px;font-size:14px}#tabs button[aria-current=page]{background:var(--ink);color:var(--on)}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--on);padding:12px 18px;border-radius:12px;opacity:0;pointer-events:none;transition:opacity .2s;width:max-content;max-width:90vw}
+#toast.show{opacity:1}
+a{color:inherit}.linkbtn{display:inline-flex;align-items:center;min-height:44px;font-weight:700;font-size:14px}
+.off{text-decoration:line-through;color:var(--soft)}.code{font-family:ui-monospace,monospace;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}
+</style>
+</head>
+<body>
+<main id="app"></main>
+<div id="tabs" hidden></div>
+<div id="toast" role="status"></div>
+<script src="/common.js"></script>
+<script>
+var S = null, tab = "stars", editing = false, seen = "", firstVersion = "";
+var app = document.getElementById("app"), tabs = document.getElementById("tabs");
+var TABS = [["stars", "Stars"], ["events", "Events"], ["chores", "Chores"], ["shop", "Shop"], ["more", "More"]];
+function show() { app.replaceChildren.apply(app, [].concat.apply([], arguments).filter(Boolean)); window.scrollTo(0, 0); }
+function person(id) { return S.people.find(function (p) { return p.id === id; }); }
+function kids() { return S.people.filter(function (p) { return p.kid; }); }
+
+function load() {
+  var from = S ? S.now.slice(0, 10) : "", q = "state";
+  if (from) q += "?from=" + from + "&to=" + isoDay(addDays(parseDay(from), 60));
+  return api(q).then(function (d) {
+    S = d; firstVersion = firstVersion || d.version; applyTheme(S);
+    if (d.version !== firstVersion && !editing) location.reload();  // a new version was installed
+  });
+}
+function refresh() {
+  return load().then(function () {
+    var key = JSON.stringify(Object.assign({}, S, { now: 0, timers: 0, weather: S.weather && S.weather.place }));
+    if (editing || key === seen) return;
+    seen = key; draw();
+  });
+}
+function act(path, body, message) {
+  return api(path, body).then(function () { editing = false; seen = ""; return load(); }).then(function () { draw(); if (message) toast(message); })
+    .catch(function (e) { if (e.status === 401) { editing = false; seen = ""; load().then(draw).catch(oops); } oops(e); });
+}
+function draw() {
+  if (editing) return;
+  tabs.hidden = !S.parent;
+  if (!S.parent) return drawPin();
+  tabs.replaceChildren.apply(tabs, TABS.map(function (t) {
+    var b = el("button", { onclick: function () { tab = t[0]; editing = false; draw(); } }, t[1]);
+    if (t[0] === tab || (t[0] === "more" && !TABS.some(function (x) { return x[0] === tab; }))) b.setAttribute("aria-current", "page");
+    return b;
+  }));
+  ({ stars: drawStars, events: drawEvents, chores: drawChores, shop: drawShop, more: drawMore, quests: drawQuests, rewards: drawRewards, family: drawFamily, settings: drawSettings })[tab]();
+}
+function drawPin() {
+  editing = true;
+  var pin = el("input", { type: "password", inputMode: "numeric", id: "pin", autocomplete: "off", maxLength: 8 });
+  show(el("h1", {}, S.pinSet ? "Parent PIN" : "Create a parent PIN"),
+    el("form", { className: "card", onsubmit: function (e) {
+      e.preventDefault();
+      api(S.pinSet ? "login" : "setup", { pin: pin.value }).then(function (r) { keepToken(r.token); editing = false; seen = ""; return refresh(); }).catch(function (err) { pin.value = ""; oops(err); });
+    } }, el("p", { className: "sub" }, S.pinSet ? "Enter it to manage the wall." : "Choose 4 to 8 digits. You'll need it to approve rewards and make changes."),
+      el("label", { htmlFor: "pin" }, "PIN"), pin, el("div", { className: "acts" }, el("button", { className: "main", type: "submit" }, "Continue"))));
+}
+function drawStars() {
+  show(el("h1", {}, "Stars"),
+    S.requests.length > 0 && el("h2", {}, "Waiting for you"),
+    S.requests.map(function (r) {
+      return el("div", { className: "card" }, el("b", {}, (person(r.person) || {}).name + " wants: " + r.title), el("div", { className: "sub" }, stars(r.quarters) + " stars"),
+        el("div", { className: "acts" }, el("button", { onclick: function () { act("decide", { id: r.id, approve: false }, "Declined. No stars were used."); } }, "Not now"),
+          el("button", { className: "main", onclick: function () { act("decide", { id: r.id, approve: true }, "Approved."); } }, "Approve")));
+    }),
+    kids().map(function (p) {
+      var list = S.chores.filter(function (c) { return c.person === p.id && c.today; }), done = list.filter(function (c) { return c.done; }).length;
+      return el("button", { className: "item row", style: { "--c": p.color }, onclick: function () { adjust(p); } },
+        el("span", { className: "grow" }, p.name, el("div", { className: "sub" }, done + " of " + list.length + " chores done today")), el("span", { className: "big" }, stars(p.balance)), starIcon(4));
+    }),
+    kids().length ? el("p", { className: "sub" }, "Tap a name to add or take away stars.") : el("p", {}, "Add your kids under Family first."),
+    el("button", { style: { "margin-top": "14px" }, onclick: history }, "See star history"));
+}
+function history() {
+  api("ledger", {}).then(function (d) {
+    editing = true;
+    show(el("h1", {}, "Star history"), d.rows.map(function (r) {
+      return el("div", { className: "card row" }, el("span", { className: "grow" }, r.name + ": " + r.reason, el("div", { className: "sub" }, r.at.slice(0, 16))), el("b", {}, (r.quarters > 0 ? "+" : "") + stars(r.quarters)));
+    }), el("button", { className: "main", onclick: back }, "Back"));
+  }).catch(oops);
+}
+function back() { editing = false; draw(); }
+
+/* One small form builder for every kind of item. */
+function form(title, fields, save, remove) {
+  editing = true;
+  var controls = {};
+  var body = fields.map(function (f) {
+    var id = "f-" + f.key, input;
+    if (f.type === "days") {
+      var bits = f.value.split("");
+      controls[f.key] = function () { return bits.join(""); };
+      return [el("label", {}, f.label), el("div", { className: "days" }, bits.map(function (b, i) {
+        return el("button", { type: "button", "aria-label": DAYS[i], "aria-pressed": b === "1", onclick: function (e) { bits[i] = bits[i] === "1" ? "0" : "1"; e.target.setAttribute("aria-pressed", bits[i] === "1"); } }, DAYS[i][0]);
+      }))];
+    }
+    if (f.type === "check") {
+      input = el("input", { type: "checkbox", id: id, checked: !!f.value });
+      controls[f.key] = function () { return input.checked; };
+      return el("label", { className: "check", htmlFor: id }, input, f.label);
+    }
+    if (f.options) {
+      input = el("select", { id: id }, f.options.map(function (o) { return el("option", { value: String(o[0]) }, o[1]); }));
+      input.value = String(f.value);
+      controls[f.key] = function () { return f.text ? input.value : +input.value || null; };
+    } else {
+      input = el("input", { id: id, type: f.type || "text", value: f.value });
+      if (f.type === "number") { input.step = "0.25"; input.setAttribute("inputmode", "decimal"); }
+      controls[f.key] = function () { return f.type === "number" ? Math.round(parseFloat(input.value) * 4) : input.value; };
+      if (f.type === "number") controls[f.key].check = function () { return Number.isInteger(parseFloat(input.value) * 4); };
+    }
+    return [el("label", { htmlFor: id }, f.label), input];
+  });
+  var sure = false;
+  show(el("h1", {}, title), el("form", { className: "card", onsubmit: function (e) {
+    e.preventDefault();
+    var out = {};
+    for (var k in controls) {
+      if (controls[k].check && !controls[k].check()) return toast("Use quarter stars, like 0.25, 0.5 or 1.75.");
+      out[k] = controls[k]();
+    }
+    save(out);
+  } }, [].concat.apply([], body),
+    el("div", { className: "acts" }, el("button", { type: "button", onclick: back }, "Cancel"), el("button", { type: "submit", className: "main" }, "Save"))),
+    remove && el("button", { className: "bad", onclick: function (e) { if (sure) return remove(); sure = true; e.target.textContent = "Tap again to remove"; } }, "Remove"));
+}
+function saver(kind, id) { return function (v) { v.kind = kind; if (id) v.id = id; act("save", v, "Saved."); }; }
+function remover(kind, id) { return id ? function () { act("delete", { kind: kind, id: id }, "Removed."); } : null; }
+
+function adjust(p) {
+  form("Change " + p.name + "'s stars", [
+    { key: "amount", label: "Stars to add (use a minus sign to take away)", type: "number", value: "1" },
+    { key: "reason", label: "Reason", value: "" }], function (v) { v.person = p.id; act("adjust", v, "Stars updated."); });
+}
+function drawEvents() {
+  show(el("h1", {}, "Next 60 days"), el("button", { className: "main", onclick: function () { editEvent(); } }, "Add an event"), el("div", { style: { height: "14px" } }),
+    S.events.map(function (e) {
+      var d = parseDay(e.on), p = person(e.person);
+      return el("button", { className: "item", style: { "--c": p ? p.color : "#5a6781" }, onclick: function () { editEvent(e); } }, e.title,
+        el("div", { className: "sub" }, DAYS[d.getUTCDay()].slice(0, 3) + ", " + MONTHS[d.getUTCMonth()].slice(0, 3) + " " + d.getUTCDate() + (e.start ? " at " + clock(e.start) : ", all day") + (p ? " · " + p.name : "") + (e.weekly ? " · weekly" : "")));
+    }), !S.events.length && el("p", {}, "Nothing coming up."));
+}
+function editEvent(e) {
+  e = e || {};
+  form(e.id ? "Edit event" : "New event", [
+    { key: "title", label: "What", value: e.title || "" }, { key: "day", label: e.weekly ? "First date" : "Date", type: "date", value: e.day || S.now.slice(0, 10) },
+    { key: "start", label: "Time (leave empty for all day)", type: "time", value: e.start || "" },
+    { key: "person", label: "Who", value: e.person || 0, options: [[0, "Everyone"]].concat(S.people.map(function (p) { return [p.id, p.name]; })) },
+    { key: "weekly", label: "Repeats every week", type: "check", value: e.weekly }], saver("event", e.id), remover("event", e.id));
+}
+function drawChores() {
+  show(el("h1", {}, "Chores"), kids().length ? el("button", { className: "main", onclick: function () { editChore(); } }, "Add a chore") : el("p", {}, "Add your kids under Family first."),
+    [].concat.apply([], kids().map(function (p) {
+      return [el("h2", {}, p.name)].concat(S.chores.filter(function (c) { return c.person === p.id; }).map(function (c) {
+        var days = c.days === "1111111" ? "Every day" : DAYS.filter(function (d, i) { return c.days[i] === "1"; }).map(function (d) { return d.slice(0, 3); }).join(", ");
+        return el("button", { className: "item row", style: { "--c": p.color }, onclick: function () { editChore(c); } }, el("span", { className: "grow" }, c.title, el("div", { className: "sub" }, days)), stars(c.quarters), starRow(c.quarters));
+      }));
+    })));
+}
+function editChore(c) {
+  c = c || {};
+  form(c.id ? "Edit chore" : "New chore", [{ key: "title", label: "Chore", value: c.title || "" },
+    { key: "person", label: "Who", value: c.person || kids()[0].id, options: kids().map(function (p) { return [p.id, p.name]; }) },
+    { key: "stars", label: "Stars (0.25, 0.5, 1, 2…)", type: "number", value: c.quarters ? c.quarters / 4 : "0.5" },
+    { key: "days", label: "Days", type: "days", value: c.days || "1111111" }], saver("chore", c.id), remover("chore", c.id));
+}
+function drawShop() {
+  var box = el("input", { id: "item", placeholder: "Add an item", maxLength: 80, "aria-label": "Item" });
+  show(el("h1", {}, "Shopping list"),
+    el("form", { className: "row", style: { "margin-bottom": "14px" }, onsubmit: function (e) { e.preventDefault(); if (box.value.trim()) act("shop_add", { title: box.value }).then(function () { document.getElementById("item").focus(); }); } }, box, el("button", { className: "main", type: "submit" }, "Add")),
+    S.shopping.map(function (i) {
+      var tick = el("input", { type: "checkbox", id: "i" + i.id, checked: !!i.done, onchange: function () { act("shop_check", { id: i.id, done: tick.checked }); } });
+      return el("div", { className: "card row" }, tick, el("label", { htmlFor: "i" + i.id, className: "grow" + (i.done ? " off" : ""), style: { margin: 0, "font-size": "16px" } }, i.title),
+        !i.done && el("a", { className: "linkbtn", href: "https://www.walmart.com/search?q=" + encodeURIComponent(i.title), target: "_blank", rel: "noopener" }, "Find at Walmart"));
+    }), !S.shopping.length && el("p", {}, "Nothing on the list."),
+    S.shopping.some(function (i) { return i.done; }) && el("button", { onclick: function () { act("shop_clear", {}, "Cleared."); } }, "Clear checked items"));
+}
+function drawMore() {
+  show(el("h1", {}, "More"), [["quests", "Up for grabs", "Quests anyone can claim, and the daily random ones"], ["rewards", "Rewards", "What stars can buy"], ["family", "Family", "People, colors and phone alerts"], ["settings", "Settings", "Weather, light or dark, start fresh"]].map(function (m) {
+    return el("button", { className: "item", onclick: function () { tab = m[0]; draw(); } }, m[1], el("div", { className: "sub" }, m[2]));
+  }), el("p", { className: "sub", style: { "margin-top": "14px" } }, "Version: " + S.release));
+}
+function drawQuests() {
+  function group(kind) {
+    return S.allQuests.filter(function (q) { return q.kind === kind; }).map(function (q) {
+      return el("button", { className: "item row", onclick: function () { editQuest(q); } }, el("span", { className: "grow" }, q.title, q.team ? el("div", { className: "sub" }, "Team quest: every kid earns the stars") : null), stars(q.quarters), starRow(q.quarters));
+    });
+  }
+  show(el("h1", {}, "Up for grabs"), el("button", { className: "main", onclick: function () { editQuest(); } }, "Add a quest"),
+    el("h2", {}, "Every day"), group("always"), el("h2", {}, "Random pool"),
+    el("p", { className: "sub" }, S.randomCount + " picked each day at random."),
+    el("button", { style: { margin: "8px 0" }, onclick: function () {
+      form("Random quests", [{ key: "randomCount", label: "How many to pick each day (starts tomorrow)", value: S.randomCount, options: [0, 1, 2, 3, 4, 5, 6].map(function (n) { return [n, String(n)]; }) }], function (v) { act("options", { randomCount: v.randomCount || 0 }, "Saved."); });
+    } }, "Change how many"), group("random"));
+}
+function editQuest(q) {
+  q = q || {};
+  form(q.id ? "Edit quest" : "New quest", [{ key: "title", label: "Quest", value: q.title || "" }, { key: "stars", label: "Stars (0.25, 0.5, 1, 2…)", type: "number", value: q.quarters ? q.quarters / 4 : "0.5" },
+    { key: "when", label: "When does it show up?", text: true, value: q.kind || "random", options: [["random", "Random: in the daily draw"], ["always", "Every day"]] },
+    { key: "team", label: "Team quest: every kid earns the stars", type: "check", value: q.team }], saver("quest", q.id), remover("quest", q.id));
+}
+function drawSettings() {
+  var place = S.weather && S.weather.place;
+  show(el("h1", {}, "Settings"),
+    el("h2", {}, "Weather"), el("p", { className: "sub" }, place ? "Showing " + place + "." : "Pick your town to see the forecast on the wall."), el("button", { style: { "margin-top": "8px" }, onclick: findPlace }, place ? "Change town" : "Pick a town"),
+    el("h2", {}, "Colors"), el("div", { className: "acts", style: { "margin-top": 0 } }, [["auto", "Auto"], ["light", "Light"], ["dark", "Dark"]].map(function (m) {
+      return el("button", { className: S.theme === m[0] ? "main" : "", style: S.theme === m[0] ? {} : { background: "var(--card)" }, "aria-pressed": S.theme === m[0], onclick: function () { act("theme", { mode: m[0] }); } }, m[1]);
+    })), el("p", { className: "sub", style: { "margin-top": "6px" } }, "Auto turns dark at sunset."),
+    el("h2", {}, "Start fresh"), el("p", { className: "sub" }, "Removes all people, events, chores, quests, rewards, shopping and stars so you can add your own. A backup is saved first."),
+    el("button", { className: "bad", style: { "margin-top": "8px" }, onclick: function () {
+      form("Start fresh", [{ key: "confirm", label: "Type START FRESH to erase everything", value: "" }], function (v) { act("reset", v, "Ready for your family."); });
+    } }, "Start fresh"));
+}
+function findPlace() {
+  editing = true;
+  var box = el("input", { id: "town", value: "" }), list = el("div", {});
+  show(el("h1", {}, "Your town"), el("form", { className: "card", onsubmit: function (e) {
+    e.preventDefault();
+    api("place", { query: box.value }).then(function (d) {
+      list.replaceChildren.apply(list, d.places.length ? d.places.map(function (p) { return el("button", { className: "item", type: "button", onclick: function () { act("place_set", p, "Weather is on its way."); } }, p.name); }) : [el("p", {}, "Nothing found. Try just the town name or ZIP code.")]);
+    }).catch(oops);
+  } }, el("label", { htmlFor: "town" }, "Town or ZIP code"), box, el("div", { className: "acts" }, el("button", { type: "button", onclick: back }, "Cancel"), el("button", { className: "main", type: "submit" }, "Search"))), list);
+}
+function drawRewards() {
+  show(el("h1", {}, "Rewards"), el("button", { className: "main", onclick: function () { editReward(); } }, "Add a reward"), el("div", { style: { height: "14px" } }),
+    S.rewards.map(function (r) { return el("button", { className: "item row", onclick: function () { editReward(r); } }, el("span", { className: "grow" }, r.title), el("b", {}, stars(r.quarters)), starIcon(4)); }));
+}
+function editReward(r) {
+  r = r || {};
+  form(r.id ? "Edit reward" : "New reward", [{ key: "title", label: "Reward", value: r.title || "" }, { key: "stars", label: "Cost in stars", type: "number", value: r.quarters ? r.quarters / 4 : "5" }], saver("reward", r.id), remover("reward", r.id));
+}
+function drawFamily() {
+  show(el("h1", {}, "Family"), el("button", { className: "main", onclick: function () { editPerson(); } }, "Add a person"), el("div", { style: { height: "14px" } }),
+    S.people.map(function (p) { return el("button", { className: "item", style: { "--c": p.color }, onclick: function () { editPerson(p); } }, p.name, el("div", { className: "sub" }, (p.kid ? "Has chores and stars" : "Calendar only") + (p.topic ? " · phone alerts on" : ""))); }));
+}
+function editPerson(p) {
+  p = p || {};
+  form(p.id ? "Edit person" : "New person", [{ key: "name", label: "Name", value: p.name || "" }, { key: "color", label: "Color", type: "color", value: p.color || "#0f8f8c" },
+    { key: "kid", label: "Has chores and stars", type: "check", value: p.id ? p.kid : true }], saver("person", p.id), remover("person", p.id));
+  if (p.id) app.append(el("h2", {}, "Phone alerts"), el("p", { className: "sub" }, "Sends " + p.name + "'s phone a message when an event is added for them" + (p.kid ? "." : ", or a kid asks for a reward.")),
+    el("button", { style: { "margin-top": "8px" }, onclick: function () { alertsFor(p); } }, p.topic ? "Set up a phone or turn off" : "Turn on"));
+}
+function alertsFor(p) {
+  if (!p.topic) return api("alerts", { person: p.id, on: true }).then(load).then(function () { alertsFor(person(p.id)); }).catch(oops);
+  editing = true;
+  show(el("h1", {}, p.name + "'s alerts"), el("div", { className: "card" }, el("p", {}, "1. Install the free ntfy app on their phone."), el("p", {}, "2. In it, subscribe to this topic:"), el("p", { className: "code" }, p.topic), el("p", {}, "3. Send a test.")),
+    el("p", { className: "sub" }, "Messages pass through ntfy.sh, a free outside service. Anyone who knows the topic name could read them, so keep it in the family."),
+    el("div", { className: "acts" }, el("button", { style: { background: "var(--card)" }, onclick: function () { act("alerts", { person: p.id, on: false }, "Alerts are off."); } }, "Turn off"),
+      el("button", { className: "main", onclick: function () { api("alert_test", { person: p.id }).then(function () { toast("Test sent."); }).catch(oops); } }, "Send a test")),
+    el("button", { style: { "margin-top": "10px" }, onclick: back }, "Done"));
+}
+(function loop() { refresh().catch(oops).then(function () { setTimeout(loop, 5000); }); })();
+</script>
+</body>
+</html>

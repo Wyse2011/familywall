@@ -1,0 +1,23 @@
+# Roadmap
+
+## Done
+Task list per kid, up-for-grabs quests, daily random quests, first-to-claim, team quests, calendar colors, weather
+(hourly, 7-day, feels-like, wind, gusts, sunrise and sunset, warnings, snow, air quality, moon), light and dark, stars with
+custom values, add and take away, rewards with parent approval, star history, parent PIN, confetti, named timers,
+shopping list, phone alerts for events, automatic backups, updates from GitHub, remote access guide.
+
+## 1. Connections
+Google and Apple calendar sync, private events, barcode scanner, email to calendar.
+
+## 2. Kids and family
+Parent approval for finished chores, savings goals, badges, morning and bedtime routines, monthly and seasonal chores,
+message board, birthday countdowns, school schedule and early dismissal, packing lists, photo slideshow,
+QR codes for chores, livestock water temperature alert, frost dates.
+
+## 3. Kitchen
+Weekly meals, dinner roulette, recipes, shopping list from recipes, meal ratings, pantry and freezer inventory, which
+meat is in which freezer, low stock, expiry and leftovers, sourdough and crockpot reminders.
+
+## 4. Smart home (through Home Assistant)
+Lights and plugs, garage door, temperature sensors for reptiles, freezers and barns, cameras, voice to shopping list and
+calendar, Spotify, arrival times.
