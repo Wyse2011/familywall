@@ -56,6 +56,9 @@ input[type=color]{padding:4px}input[type=checkbox]{width:24px;min-height:24px;fl
 .emobtn{min-width:50px;padding:0 8px;font-size:24px;background:var(--page);flex:none}
 .emos{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:10px 0}.emos button{padding:0;font-size:24px;background:var(--page)}.emos button[aria-pressed=true]{outline:3px solid var(--ink)}
 .hub .emo{font-size:38px;line-height:1.2}.hub .sub{font-size:12px;font-weight:600}.num{width:28px;height:28px;border-radius:50%;background:var(--page);display:grid;place-items:center;font-size:14px;flex:none}
+.sums{display:grid;grid-template-columns:repeat(4,1fr);background:var(--card);border-radius:16px;padding:12px 4px;text-align:center;font-size:12px;font-weight:600;color:var(--soft)}.sums b{display:block;font-size:20px;color:var(--ink)}
+.led .ic{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;flex:none}.led svg{width:20px;height:20px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.led .sub{font-size:13px}.amt{text-align:right;flex:none}.amt b{display:block;font-size:18px}.late{color:var(--red)}
+.did{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .whos{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0 14px}
 .whos button{background:var(--page);border:3px solid transparent;border-radius:16px;padding:16px 6px;display:flex;flex-direction:column;align-items:center;gap:8px;font-size:17px}
 .whos button[aria-pressed=true]{border-color:var(--ink)}.whos .face{width:64px;height:64px;font-size:28px}
@@ -163,7 +166,8 @@ function monthStart(d) { var f = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCM
 function refresh() {
   return load().then(function () {
     var key = JSON.stringify(Object.assign({}, S, { now: 0, timers: 0, weather: S.weather && S.weather.place }));
-    if (editing || key === seen) return;
+    /* Star history keeps its place while someone is reading back through it. */
+    if (editing || key === seen || (tab === "history" && seen)) return;
     seen = key; draw();
   });
 }
@@ -187,7 +191,7 @@ function draw() {
     if (t[0] === tab) b.setAttribute("aria-current", "page");
     return b;
   }));
-  ({ home: drawHome, calendar: drawCalendar, stars: drawStars, chores: drawChores, shop: drawShop, rewards: drawRewards, family: drawFamily, settings: drawSettings, recipes: drawRecipes, me: drawMe })[tab]();
+  ({ home: drawHome, calendar: drawCalendar, stars: drawStars, chores: drawChores, shop: drawShop, rewards: drawRewards, family: drawFamily, settings: drawSettings, recipes: drawRecipes, history: drawHistory, me: drawMe })[tab]();
 }
 /* ---- Home ---- */
 /* The phone's own back button closes a form first, then returns to Home. */
@@ -297,7 +301,7 @@ function drawMe() {
     el("button", { className: "item", onclick: signOut }, "Sign out", el("div", { className: "sub" }, "Lets someone else sign in here")));
 }
 function drawStars() {
-  show(el("h1", {}, "Stars"),
+  show(el("h1", {}, "Stars"), kids().length > 0 && el("button", { className: "main", style: { width: "100%", "margin-bottom": "12px" }, onclick: function () { giveStars(); } }, "Give or take away stars"),
     S.requests.length > 0 && el("h2", {}, "Waiting for you"),
     S.requests.map(function (r) {
       return el("div", { className: "card" }, el("b", {}, (person(r.person) || {}).name + " wants: " + r.title), el("div", { className: "sub" }, stars(r.quarters) + " stars"),
@@ -306,19 +310,77 @@ function drawStars() {
     }),
     kids().map(function (p) {
       var list = S.chores.filter(function (c) { return c.person === p.id && c.today; }), done = list.filter(function (c) { return c.done; }).length;
-      return el("button", { className: "item row", style: { "--c": p.color }, onclick: function () { adjust(p); } },
+      return el("button", { className: "item row", style: { "--c": p.color }, onclick: function () { starHistory(p.id); } }, face(p),
         el("span", { className: "grow" }, p.name, el("div", { className: "sub" }, done + " of " + list.length + " chores done today")), el("span", { className: "big" }, stars(p.balance)), starIcon(4));
     }),
-    kids().length ? el("p", { className: "sub" }, "Tap a name to add or take away stars.") : el("p", {}, "Add your kids under Family first."),
-    el("button", { style: { "margin-top": "14px" }, onclick: starHistory }, "See star history"));
+    kids().length ? el("p", { className: "sub" }, "Tap a name to see where their stars came from.") : el("p", {}, "Add your kids under Family first."),
+    el("button", { style: { "margin-top": "14px", width: "100%" }, onclick: function () { starHistory(0); } }, "See all star history"));
 }
-function starHistory() {
-  api("ledger", {}).then(function (d) {
-    editing = true;
-    show(el("h1", {}, "Star history"), d.rows.map(function (r) {
-      return el("div", { className: "card row" }, el("span", { className: "grow" }, r.name + ": " + r.reason, el("div", { className: "sub" }, r.at.slice(0, 16) + (r.by ? " · by " + r.by : ""))), el("b", {}, (r.quarters > 0 ? "+" : "") + stars(r.quarters)));
-    }), el("button", { className: "main", onclick: back }, "Back"));
-  }).catch(oops);
+/* Every star given, taken away or cashed in, back to the first one. */
+var audit = { person: 0, show: "", oldest: false };
+function starHistory(person) { if (person !== undefined) audit = { person: person, show: "", oldest: false }; openTab("history"); }
+function drawHistory() {
+  var list = el("div", {}), sum = el("div", {}), more = el("button", { style: { width: "100%", background: "var(--card)" }, hidden: true, onclick: function () { load(last); } }, "Show more"), last = 0, day = "", run = 0;
+  var MARK = { task: ["chores", "Chore or routine"], bonus: ["quests", "Up for grabs"], gift: ["stars", "Given by a parent"], reward: ["rewards", "Cashed in"], undo: ["past", "Unchecked"] };
+  function set(key, value) { audit[key] = value; draw(); }
+  function pill(name, key, value) { return el("button", { className: "pill", style: { "--c": "var(--ink)" }, "aria-pressed": audit[key] === value, onclick: function () { set(key, value); } }, name); }
+  function load(after) {
+    var mine = ++run;
+    api("ledger", { person: audit.person, show: audit.show, oldest: audit.oldest, after: after }).then(function (d) {
+      if (mine !== run || !list.isConnected) return;
+      var t = d.totals;
+      sum.replaceChildren(el("div", { className: "sums" }, [["Earned", t.earned], ["Given", t.given], ["Cashed in", Math.abs(t.cashed)], ["Balance", t.earned + t.given + t.cashed]].map(function (x) { return el("div", {}, el("b", {}, stars(x[1])), x[0]); })),
+        t.since ? el("p", { className: "sub", style: { "margin-top": "8px" } }, t.n + " entries since " + shortDay(t.since) + ", " + t.since.slice(0, 4) + ".") : "");
+      d.rows.forEach(function (r) {
+        if (r.at.slice(0, 10) !== day) { day = r.at.slice(0, 10); list.append(el("h2", {}, shortDay(day) + ", " + day.slice(0, 4))); }
+        var m = MARK[r.kind] || MARK.gift, label = r.kind === "gift" && r.quarters < 0 ? "Taken away by a parent" : m[1];
+        list.append(el("div", { className: "card row led" }, badge(m[0]), el("span", { className: "grow" }, el("b", {}, r.reason.replace(/^(Reward|Quest|Team quest|Unchecked): /, "")),
+          el("div", { className: "sub" }, r.name + " · " + label), el("div", { className: "sub" }, clock(r.at.slice(11, 16)) + (r.by ? " · by " + r.by : ""))),
+          el("span", { className: "amt" }, el("b", { className: r.quarters < 0 ? "late" : "" }, (r.quarters > 0 ? "+" : "") + stars(r.quarters)), el("span", { className: "sub" }, "now " + stars(r.balance)))));
+      });
+      if (!list.firstChild) list.append(el("p", { className: "sub", style: { "margin-top": "16px" } }, "Nothing here yet."));
+      last = d.rows.length ? d.rows[d.rows.length - 1].id : 0; more.hidden = !d.more;
+    }).catch(oops);
+  }
+  show(el("h1", {}, "Star history"), el("div", { className: "people", style: { "padding-top": 0 } }, pill("All kids", "person", 0), kids().map(function (p) { return pill(p.name, "person", p.id); })),
+    el("div", { className: "people" }, pill("Everything", "show", ""), pill("Earned", "show", "earned"), pill("Given", "show", "given"), pill("Cashed in", "show", "cashed")),
+    el("button", { style: { background: "none", padding: 0, "font-size": "14px", color: "var(--soft)" }, onclick: function () { set("oldest", !audit.oldest); } }, audit.oldest ? "Oldest first ⇅" : "Newest first ⇅"),
+    sum, list, more);
+  load();
+}
+/* Give or take away stars for anything, with a note. */
+function giveStars(who) {
+  var d = { people: who ? [who] : kids().length === 1 ? [kids()[0].id] : [], take: false, amount: "1", split: false, reason: "" }, y = null;
+  editing = true;
+  function again() { y = window.scrollY; render(); }
+  function render() {
+    var q = Math.round(parseFloat(d.amount) * 4), many = d.people.length > 1;
+    var amount = el("input", { id: "g-amount", type: "number", min: "0.25", step: "0.25", inputMode: "decimal", value: d.amount, oninput: function () { d.amount = amount.value; tell(); } });
+    var note = el("textarea", { id: "g-note", maxLength: 300, value: d.reason, placeholder: d.take ? "What happened?" : "Helped carry in the groceries without being asked", oninput: function () { d.reason = note.value; } });
+    var line = el("p", { className: "sub", style: { "margin-top": "10px", "font-weight": 700 } }), ok = el("button", { type: "submit", className: "main" });
+    function tell() {
+      q = Math.round(parseFloat(d.amount) * 4);
+      var fine = q > 0 && d.people.length > 0, each = fine && many && d.split && !d.take ? shareOf(q, d.people.length) : q;
+      line.textContent = fine ? listNames(d.people.map(function (id) { return person(id).name; })) + (many ? " each " : " ") + (d.take ? (many ? "lose " : "loses ") : (many ? "get " : "gets ")) + starWord(each) + "." : "";
+      ok.textContent = d.take ? "Take away" : "Give stars";
+    }
+    function seg(key, options) { return el("div", { className: "seg", style: { "margin-top": "4px" } }, options.map(function (o) { return el("button", { type: "button", "aria-pressed": d[key] === o[0], onclick: function () { d[key] = o[0]; again(); } }, o[1]); })); }
+    show(el("h1", {}, d.take ? "Take away stars" : "Give stars"), el("form", { className: "card", onsubmit: function (e) {
+      e.preventDefault();
+      if (!d.people.length) return toast("Pick who it's for.");
+      if (!(Number.isInteger(parseFloat(d.amount) * 4) && q > 0)) return toast("Use quarter stars, like 0.25, 0.5 or 1.75.");
+      if (!d.reason.trim()) { note.focus(); return toast("Add a note so you remember why."); }
+      act("adjust", { people: d.people, amount: d.take ? -q : q, split: many && d.split && !d.take, reason: d.reason }, d.take ? "Stars taken away." : "Stars given!");
+    } }, seg("take", [[false, "Give"], [true, "Take away"]]),
+      el("label", {}, "Who"), el("div", { className: "folks" }, kids().map(function (p) { var at = d.people.indexOf(p.id); return el("button", { type: "button", "aria-pressed": at >= 0, onclick: function () { if (at >= 0) d.people.splice(at, 1); else d.people.push(p.id); again(); } }, face(p), el("span", {}, p.name)); })),
+      el("label", { htmlFor: "g-amount" }, "How many stars"), el("div", { className: "days", style: { "margin-bottom": "8px" } }, ["0.5", "1", "2", "3", "5", "10"].map(function (n) { return el("button", { type: "button", "aria-pressed": d.amount === n, onclick: function () { d.amount = n; again(); } }, stars(n * 4)); })), amount,
+      many && !d.take && [el("label", {}, "For more than one kid"), seg("split", [[false, "Same for each"], [true, "Split between them"]])],
+      line, el("label", { htmlFor: "g-note" }, "What for?"), note,
+      el("div", { className: "acts" }, el("button", { type: "button", onclick: back }, "Cancel"), ok)));
+    tell();
+    if (y !== null) window.scrollTo(0, y);
+  }
+  render();
 }
 function back() { if (tab === "home") return goHome(); editing = false; draw(); }
 
@@ -378,11 +440,6 @@ function form(title, fields, save, remove) {
 function saver(kind, id) { return function (v) { v.kind = kind; if (id) v.id = id; act("save", v, "Saved."); }; }
 function remover(kind, id) { return id ? function () { act("delete", { kind: kind, id: id }, "Removed."); } : null; }
 
-function adjust(p) {
-  form("Change " + p.name + "'s stars", [
-    { key: "amount", label: "Stars to add (use a minus sign to take away)", type: "number", value: "1" },
-    { key: "reason", label: "Reason", value: "" }], function (v) { v.person = p.id; act("adjust", v, "Stars updated."); });
-}
 /* ---- Calendar ---- */
 var SHORT = MONTHS.map(function (m) { return m.slice(0, 3); });
 function tone(e) { return e.people.length && person(e.people[0]) ? person(e.people[0]).color : isDark(S) ? "#8b9ab5" : "#5a6781"; }
@@ -529,7 +586,7 @@ function openQuick(kind) {
 }
 function closeQuick() { quick.hidden = true; quick.replaceChildren(); editing = false; }
 function drawQuick() {
-  var kinds = [["event", "Event"], ["shop", "Shopping"]].concat([["chore", "Task"]]), k = draft.kind;
+  var kinds = [["event", "Event"], ["shop", "Shopping"]].concat([["chore", "Task"]], kids().length ? [["stars", "Stars"]] : []), k = draft.kind;
   function bind(key, type, label) {
     var input = el("input", { id: "q-" + key, type: type, value: draft[key], oninput: function () { draft[key] = input.value; } });
     return el("div", {}, el("label", { htmlFor: "q-" + key }, label), input);
@@ -545,7 +602,7 @@ function drawQuick() {
       seen = ""; return refresh();
     }).then(function () { toast(k === "shop" ? "Added to shopping." : "Added to the calendar."); }).catch(function (err) { if (err.status === 401) { closeQuick(); seen = ""; refresh().catch(oops); } oops(err); });
   } },
-    el("div", { className: "seg", style: { "margin-top": 0 } }, kinds.map(function (x) { return el("button", { type: "button", "aria-pressed": x[0] === k, onclick: function () { if (x[0] === "chore") { var t = draft.title; closeQuick(); return editTask({ title: t }); } draft.kind = x[0]; drawQuick(); } }, x[1]); })),
+    el("div", { className: "seg", style: { "margin-top": 0 } }, kinds.map(function (x) { return el("button", { type: "button", "aria-pressed": x[0] === k, onclick: function () { if (x[0] === "stars") { closeQuick(); return giveStars(); } if (x[0] === "chore") { var t = draft.title; closeQuick(); return editTask({ title: t }); } draft.kind = x[0]; drawQuick(); } }, x[1]); })),
     title,
     k === "event" && [whoPicker(draft.people), bind("day", "date", "Date"), el("div", { className: "two" }, bind("start", "time", "Starts"), bind("finish", "time", "Ends")), el("p", { className: "sub", style: { "margin-top": "6px" } }, "No time means all day. No people means everyone.")],
     k === "chore" && el("div", { className: "two" }, el("div", {}, el("label", { htmlFor: "q-who" }, "Who"), who), el("div", {}, el("label", { htmlFor: "q-worth" }, "Worth"), worth)),
@@ -554,7 +611,7 @@ function drawQuick() {
       el("button", { type: "submit", className: "main" }, "Add"))));
   title.focus();
 }
-fab.onclick = function () { if (tab === "chores") editTask(); else if (tab === "recipes") editRecipe(); else openQuick(); };
+fab.onclick = function () { if (tab === "chores") editTask(); else if (tab === "recipes") editRecipe(); else if ((tab === "stars" || tab === "history") && kids().length) giveStars(tab === "history" ? audit.person : 0); else openQuick(); };
 quick.onclick = function (e) { if (e.target === quick) closeQuick(); };
 document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !quick.hidden) closeQuick(); });
 
@@ -587,13 +644,29 @@ function grabsList() {
     return [el("h2", {}, title), el("p", { className: "sub", style: { "margin-bottom": "8px" } }, note)].concat(some.map(function (q) {
       var live = S.quests.find(function (x) { return x.id === q.id; }), w = live && live.who[0], by = w && (person(w.person) || {}).name;
       return el("button", { className: "item row", onclick: function () { editTask({ grabs: true, id: q.id, title: q.title, icon: q.icon, quarters: q.quarters, when: q.kind, team: !!q.team }); } },
-        iconOf(q) && el("span", { style: { "font-size": "24px" } }, iconOf(q)), el("span", { className: "grow" }, q.title, el("div", { className: "sub" }, w ? (w.done ? "Done by " + (q.team ? "everyone" : by) : by + " is on it") : q.team ? "Team: every kid earns the stars" : live ? "Up for grabs today" : "Not drawn today")), stars(q.quarters), starRow(q.quarters));
+        iconOf(q) && el("span", { style: { "font-size": "24px" } }, iconOf(q)), el("span", { className: "grow" }, q.title, el("div", { className: "sub" }, w ? (w.done ? "Done by " + (q.team ? "everyone" : listNames(live.who.map(function (x) { return (person(x.person) || {}).name; }))) : by + " is on it") : q.team ? "Team: every kid earns the stars" : live ? "Up for grabs today" : "Not drawn today")), stars(q.quarters), starRow(q.quarters));
     }));
   }
   return [].concat(group("One time", "once", "Stays up until someone does it."), group("Every day", "always", "Comes back every morning."),
     group("Random", "random", S.randomCount + " picked from these each day."), el("button", { style: { "margin-top": "8px" }, onclick: function () {
       form("Random tasks", [{ key: "randomCount", label: "How many to pick each day (starts tomorrow)", value: S.randomCount, options: [0, 1, 2, 3, 4, 5, 6].map(function (n) { return [n, String(n)]; }) }], function (v) { act("options", { randomCount: v.randomCount || 0 }, "Saved."); });
     } }, "Change how many"));
+}
+/* Mark something done for the kid who did it, or split its stars when they did it together. */
+function whoDid(c) {
+  var list = kids(), live = c.grabs && S.quests.find(function (x) { return x.id === c.id; });
+  if (!c.id || !c.quarters || (c.grabs ? !live || c.team || (live.who[0] && live.who[0].done) : !c.today || !person(c.person).kid)) return null;
+  function one(ids, label) {
+    return el("button", { type: "button", style: { background: "var(--page)" }, onclick: function () {
+      act(c.grabs ? "quest" : "toggle", c.grabs ? { id: c.id, step: "did", people: ids } : { id: c.id, done: true, people: ids }, "Done. " + (ids.length > 1 ? starWord(shareOf(c.quarters, ids.length)) + " each." : ""));
+    } }, label);
+  }
+  var each = ": " + stars(shareOf(c.quarters, list.length)) + " each";
+  if (!c.grabs && list.length < 2) return null;
+  return el("div", { className: "card" }, el("b", {}, c.grabs ? "Who did it?" : "Did they do it together?"), el("div", { className: "did" },
+    c.grabs && list.map(function (p) { return one([p.id], p.name); }),
+    list.length > 1 && one(list.map(function (p) { return p.id; }), (list.length === 2 ? "Both" : "All of them") + each),
+    list.length > 2 && !c.grabs && list.filter(function (p) { return p.id !== c.person; }).map(function (p) { return one([c.person, p.id], "With " + p.name + ": " + stars(shareOf(c.quarters, 2)) + " each"); })));
 }
 var EMOJI = "🪥 🛏️ 🚿 🛁 👕 🧦 🎒 📚 ✏️ 🎹 ⚽ 🧸 🧹 🧺 🧼 🧽 🗑️ 🍽️ 🥣 🥪 🍲 🍎 🥕 🥚 🛒 🏠 🚗 📬 🪴 🌻 🌽 🐶 🐱 🐴 🐄 🐔 🐟 🦎 🐍 🦴 💪 ✨ 💊 💧 ❄️ 🍂 🪵 🎨 😴 ⭐".split(" ");
 /* One form for routines, chores and up for grabs tasks. */
@@ -644,7 +717,7 @@ function editTask(c) {
     var kinds = c.grabs ? [] : [["routine", "Routine", "routine"], ["chore", "Chore", "chores"]].concat(c.id ? [] : [["grabs", "Up for grabs", "quests"]]);
     var title = el("input", { id: "t-title", className: "grow", value: d.title, maxLength: 80, placeholder: "What needs doing?", "aria-label": "Title", oninput: function () { d.title = title.value; var b = document.querySelector(".emobtn"); if (!d.icon) b.textContent = guessIcon(d.title) || "🙂"; } });
     var own = icons && el("input", { value: d.icon, maxLength: 40, "aria-label": "Your own emoji", placeholder: "Or type any emoji", oninput: function () { d.icon = own.value.trim(); } });
-    show(el("h1", {}, c.id ? "Edit" : "Add a task"), el("form", { className: "card", onsubmit: save },
+    show(el("h1", {}, c.id ? "Edit" : "Add a task"), whoDid(c), el("form", { className: "card", onsubmit: save },
       kinds.length > 0 && el("div", { className: "folks kinds" }, kinds.map(function (k) { return el("button", { type: "button", "aria-pressed": d.type === k[0], onclick: function () { d.type = k[0]; if (k[0] === "chore" && !c.id && d.days === "0111110") d.days = "0000000"; again(); } }, badge(k[2]), el("span", {}, k[1])); })),
       el("div", { className: "row" }, title, el("button", { type: "button", className: "emobtn", "aria-label": "Pick an emoji", "aria-expanded": icons, onclick: function () { icons = !icons; again(); } }, d.icon || guessIcon(d.title) || "🙂")),
       icons && [el("p", { className: "sub", style: { "margin-top": "8px" } }, "Pick up to three. Kids who use pictures see these big on the wall."), el("div", { className: "emos" }, EMOJI.map(function (x) { return el("button", { type: "button", "aria-pressed": d.icon.indexOf(x) >= 0, onclick: function () { if (d.icon.indexOf(x) >= 0) d.icon = d.icon.replace(x, ""); else if (glyphs(d.icon).length < 3) d.icon += x; else return toast("Three is the most. Tap one to take it off."); again(); } }, x); })), own],

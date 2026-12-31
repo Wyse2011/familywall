@@ -207,6 +207,44 @@ class Checks(unittest.TestCase):
         self.s.do_save(dict(kid, name="B"))
         self.assertEqual((self.state()["people"][0]["name"], self.state()["people"][0]["pics"]), ("B", 1))
 
+    def test_splitting_stars(self):
+        a, b = self.kids
+        def gain(act):
+            before = self.s.balance(a), self.s.balance(b)
+            act()
+            return self.s.balance(a) - before[0], self.s.balance(b) - before[1]
+        q = next(q for q in self.state()["quests"] if q["title"] == "Unload the dishwasher")
+        self.s.do_quest({"id": q["id"], "step": "claim", "person": a})
+        self.assertEqual(gain(lambda: self.s.do_quest({"id": q["id"], "step": "did", "people": [a, b]})), (2, 2))
+        with self.assertRaises(server.Bad):
+            self.s.do_quest({"id": q["id"], "step": "did", "people": [a]})
+        c = next(c for c in self.state()["chores"] if c["title"] == "Make bed" and c["person"] == a)  # a quarter star
+        self.s.do_toggle({"id": c["id"], "done": True})
+        self.assertEqual(gain(lambda: self.s.do_toggle({"id": c["id"], "done": True, "people": [a, b]})), (0, 1))
+        self.assertEqual(gain(lambda: self.s.do_toggle({"id": c["id"], "done": False})), (-1, -1))
+        self.assertEqual(gain(lambda: self.s.do_adjust({"people": [a, b], "amount": 20, "split": True, "reason": "X"})), (10, 10))
+        self.assertEqual(gain(lambda: self.s.do_adjust({"people": [a, b], "amount": 20, "reason": "X"})), (20, 20))
+
+    def test_history_goes_back_to_the_start(self):
+        a = self.kids[0]
+        for n in range(120):
+            self.s.do_adjust({"people": [a], "amount": 1, "reason": "Note %d" % n})
+        self.s.do_request({"person": a, "reward": self.state()["rewards"][0]["id"]})
+        self.s.do_decide({"id": self.state()["requests"][0]["id"], "approve": True})
+        seen, after = [], None
+        while True:
+            page = self.s.do_ledger({"person": a, "after": after})
+            seen += page["rows"]
+            if not page["more"]:
+                break
+            after = page["rows"][-1]["id"]
+        self.assertEqual((len(seen), seen[-1]["reason"], seen[0]["kind"]), (122, "Starting balance (sample)", "reward"))
+        self.assertEqual((seen[0]["balance"], seen[-1]["balance"]), (self.s.balance(a), 47))
+        self.assertEqual(len(self.s.do_ledger({"person": a, "show": "cashed"})["rows"]), 1)
+        self.assertEqual(self.s.do_ledger({"person": a, "oldest": True})["rows"][0]["reason"], "Starting balance (sample)")
+        t = page["totals"]
+        self.assertEqual(t["earned"] + t["given"] + t["cashed"], self.s.balance(a))
+
     def test_photos(self):
         import base64
         self.s.do_photo({"person": self.kids[0], "data": base64.b64encode(b"\xff\xd8\xffabc").decode()})

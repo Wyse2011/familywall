@@ -153,3 +153,8 @@ function stepTime(s) {
   var m = /(\d+)(?:\s*(?:-|–|to)\s*\d+)?\s*(minutes?|mins?|hours?|hrs?)\b/i.exec(s), n = m && +m[1] * (/^h/i.test(m[2]) ? 60 : 1);
   return n && n <= 1440 ? n : 0;
 }
+
+/* Stars each when several kids share. Matches the server: rounds up to a quarter star. */
+function shareOf(q, n) { return Math.ceil(q / n); }
+function starWord(q) { return stars(q) + (Math.abs(q) <= 4 ? " star" : " stars"); }
+function listNames(names) { return names.length < 3 ? names.join(" and ") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1]; }

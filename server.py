@@ -65,7 +65,8 @@ COLUMNS = [("people", "topic", "TEXT"), ("events", "finish", "TEXT"), ("events",
            ("people", "seen", "TEXT"), ("sessions", "person", "INTEGER"), ("ledger", "by", "INTEGER"),
            ("people", "photo", "TEXT"), ("chores", "kind", "TEXT"), ("chores", "repeat", "TEXT"),
            ("chores", "every", "INTEGER"), ("chores", "start", "TEXT"), ("chores", "slot", "TEXT"),
-           ("chores", "icon", "TEXT"), ("chores", "notes", "TEXT"), ("done", "at", "TEXT"), ("people", "pics", "INTEGER"), ("quests", "icon", "TEXT")]
+           ("chores", "icon", "TEXT"), ("chores", "notes", "TEXT"), ("done", "at", "TEXT"), ("people", "pics", "INTEGER"), ("quests", "icon", "TEXT"),
+           ("ledger", "kind", "TEXT"), ("done", "shares", "TEXT")]
 
 
 def fetch_json(url, body=None):
@@ -175,6 +176,11 @@ def people_of(event):
     return [event["person"]] if event["person"] else []
 
 
+def share_of(quarters, people):
+    """Stars split evenly. What won't divide into quarter stars rounds up, so nobody is shorted."""
+    return -(-quarters // people)
+
+
 def due_on(c, day):
     """Is this routine or chore scheduled for this day?"""
     start = dt.date.fromisoformat(c["start"]) if c["start"] else None
@@ -245,6 +251,11 @@ class Store:
             with self.db:
                 self.seed()
                 self.put("seeded", "1")
+            # Sort the history from before entries were labeled.
+            self.db.execute("UPDATE ledger SET kind=CASE WHEN reason LIKE 'Reward: %' THEN 'reward' WHEN by IS NOT NULL THEN 'gift' "
+                            "WHEN reason LIKE 'Unchecked: %' THEN 'undo' WHEN reason LIKE 'Quest: %' OR reason LIKE 'Team quest: %' "
+                            "THEN 'bonus' WHEN reason IN (SELECT title FROM chores) THEN 'task' ELSE 'gift' END WHERE kind IS NULL")
+            self.db.execute("CREATE INDEX IF NOT EXISTS ledger_person ON ledger(person,id)")
         with self.db:  # chores from before routines existed: several days a week makes it a routine
             self.db.execute("UPDATE chores SET kind=CASE WHEN length(replace(days,'0',''))>2 THEN 'routine' ELSE 'chore' END,"
                             "repeat='weekly', every=1, start=? WHERE kind IS NULL", (dt.date.today().isoformat(),))
@@ -267,9 +278,20 @@ class Store:
     def balance(self, person):
         return self.one("SELECT COALESCE(SUM(quarters),0) n FROM ledger WHERE person=?", person)["n"]
 
-    def log(self, person, quarters, reason, by=None):
-        self.db.execute("INSERT INTO ledger(person,quarters,reason,at,by) VALUES(?,?,?,?,?)",
-                        (person, quarters, reason, dt.datetime.now().isoformat(" ", "seconds"), by and by["id"]))
+    def log(self, person, quarters, reason, kind):
+        """The history only ever grows: undoing something adds a second entry, it never erases the first."""
+        self.db.execute("INSERT INTO ledger(person,quarters,reason,at,by,kind) VALUES(?,?,?,?,?,?)",
+                        (person, quarters, reason, dt.datetime.now().isoformat(" ", "seconds"),
+                         self.me and self.me["id"], kind))
+
+    def kids_in(self, body, least=1):
+        who = body.get("people")
+        if not isinstance(who, list) or not least <= len(who) <= 30:
+            raise Bad("Pick at least two kids." if least > 1 else "Pick who it's for.")
+        who = list(dict.fromkeys(self.person(p, kid=True)["id"] for p in who))
+        if len(who) < least:
+            raise Bad("Pick at least two kids.")
+        return who
 
     def parent(self, pid):
         row = self.person(pid)
@@ -307,8 +329,8 @@ class Store:
             self.db.execute("INSERT INTO quests(title,quarters,kind,team) VALUES(?,?,?,?)", (title, quarters, kind, team))
         for title in ("Milk", "Eggs"):
             self.db.execute("INSERT INTO shopping(title) VALUES(?)", (title,))
-        self.log(mia, 47, "Starting balance (sample)")
-        self.log(leo, 26, "Starting balance (sample)")
+        self.log(mia, 47, "Starting balance (sample)", "gift")
+        self.log(leo, 26, "Starting balance (sample)", "gift")
         today = dt.date.today()
         for offset, start, title, person, weekly in [
             (0, "17:30", "Piano lesson", mia, 1), (0, None, "Library books due", None, 0),
@@ -486,18 +508,24 @@ class Store:
         today = chore["due"]
         # Only kids earn stars.
         worth = chore["quarters"] if self.person(chore["person"])["kid"] else 0
-        was = self.one("SELECT quarters FROM done WHERE chore=? AND day=?", chore["id"], today)
-        if want and not was:
-            self.db.execute("INSERT INTO done(chore,day,quarters,at) VALUES(?,?,?,?)",
-                            (chore["id"], today, worth, now.isoformat()))
-            if worth:
-                self.log(chore["person"], worth, chore["title"])
-        elif was and not want:
-            if self.balance(chore["person"]) < was["quarters"]:
+        was = self.one("SELECT quarters,shares FROM done WHERE chore=? AND day=?", chore["id"], today)
+        split = self.kids_in(body, 2) if want and "people" in body else None
+        if was and (split or not want):
+            shares = json.loads(was["shares"]) if was["shares"] else [[chore["person"], was["quarters"]]]
+            if any(self.balance(p) < n for p, n in shares):
                 raise Bad("Those stars have already been spent.")
             self.db.execute("DELETE FROM done WHERE chore=? AND day=?", (chore["id"], today))
-            if was["quarters"]:
-                self.log(chore["person"], -was["quarters"], "Unchecked: " + chore["title"])
+            for person, share in shares:
+                if share:
+                    self.log(person, -share, "Unchecked: " + chore["title"], "undo")
+            was = None
+        if want and not was:
+            shares = [[p, share_of(worth, len(split))] for p in split] if split else [[chore["person"], worth]]
+            self.db.execute("INSERT INTO done(chore,day,quarters,at,shares) VALUES(?,?,?,?,?)",
+                            (chore["id"], today, worth, now.isoformat(), json.dumps(shares) if split else None))
+            for person, share in shares:
+                if share:
+                    self.log(person, share, chore["title"] + (" (together)" if split else ""), "task")
         return {}
 
     def do_request(self, body):
@@ -528,7 +556,16 @@ class Store:
                 raise Bad("That one is already done today.")
             for kid in self.rows("SELECT id FROM people WHERE active=1 AND kid=1"):
                 self.db.execute("INSERT INTO quest_log VALUES(?,?,?,1)", (today, quest["id"], kid["id"]))
-                self.log(kid["id"], quest["quarters"], "Team quest: " + quest["title"])
+                self.log(kid["id"], quest["quarters"], "Team quest: " + quest["title"], "bonus")
+        elif step == "did":  # one or more kids did it; together, they split the stars
+            if who and who[0]["done"]:
+                raise Bad("That one is already done today.")
+            kids = self.kids_in(body)
+            self.db.execute("DELETE FROM quest_log WHERE day=? AND quest=?", (today, quest["id"]))
+            for kid in kids:
+                self.db.execute("INSERT INTO quest_log VALUES(?,?,?,1)", (today, quest["id"], kid))
+                self.log(kid, share_of(quest["quarters"], len(kids)),
+                         "Quest: " + quest["title"] + (" (together)" if len(kids) > 1 else ""), "bonus")
         elif step == "claim":
             if who:
                 raise Bad("Someone already claimed that one.")
@@ -541,7 +578,7 @@ class Store:
                 self.db.execute("DELETE FROM quest_log WHERE day=? AND quest=?", (today, quest["id"]))
             else:
                 self.db.execute("UPDATE quest_log SET done=1 WHERE day=? AND quest=?", (today, quest["id"]))
-                self.log(who[0]["person"], quest["quarters"], "Quest: " + quest["title"])
+                self.log(who[0]["person"], quest["quarters"], "Quest: " + quest["title"], "bonus")
         else:
             raise Bad("Unknown step.")
         return {}
@@ -698,7 +735,7 @@ class Store:
         if body.get("approve") is True:
             if self.balance(req["person"]) < req["quarters"]:
                 raise Bad("There aren't enough stars any more.")
-            self.log(req["person"], -req["quarters"], "Reward: " + req["title"], self.me)
+            self.log(req["person"], -req["quarters"], "Reward: " + req["title"], "reward")
             status = "approved"
         else:
             status = "declined"
@@ -706,18 +743,44 @@ class Store:
         return {}
 
     def do_adjust(self, body):
-        person = self.person(body.get("person"), kid=True)
+        """Give or take away stars for anything, with a note that stays in the history."""
+        if "people" not in body:
+            body = dict(body, people=[body.get("person")])
+        kids = self.kids_in(body)
         quarters = whole(body, "amount", -4000, 4000)
         if quarters == 0:
             raise Bad("Enter how many stars to add or take away.")
-        if self.balance(person["id"]) + quarters < 0:
-            raise Bad("That would take the balance below zero.")
-        self.log(person["id"], quarters, text(body, "reason"), self.me)
+        if body.get("split") is True and len(kids) > 1:
+            if quarters < 0:
+                raise Bad("Only stars you give can be split.")
+            quarters = share_of(quarters, len(kids))
+        note = text(body, "reason", 300)
+        for kid in kids:
+            if self.balance(kid) + quarters < 0:
+                raise Bad("That would take the balance below zero.")
+            self.log(kid, quarters, note, "gift")
         return {}
 
     def do_ledger(self, body):
-        return {"rows": self.rows("SELECT l.quarters,l.reason,l.at,p.name,b.name AS by FROM ledger l JOIN people p "
-                                  "ON p.id=l.person LEFT JOIN people b ON b.id=l.by ORDER BY l.id DESC LIMIT 60")}
+        """The star history, 50 entries at a time, back to the very first one."""
+        groups = {"earned": "('task','bonus','undo')", "given": "('gift')", "cashed": "('reward')"}
+        where, args = "1=1", []
+        if body.get("person"):
+            where, args = "l.person=?", [whole(body, "person", 1, 2 ** 53)]
+        totals = self.one("SELECT COUNT(*) n,MIN(at) since," + ",".join(
+            "COALESCE(SUM(CASE WHEN kind IN %s THEN quarters END),0) %s" % (kinds, name) for name, kinds in groups.items())
+            + " FROM ledger l WHERE " + where, *args)
+        if body.get("show") in groups:
+            where += " AND l.kind IN " + groups[body["show"]]
+        oldest = body.get("oldest") is True
+        if body.get("after"):
+            where += " AND l.id" + (">?" if oldest else "<?")
+            args.append(whole(body, "after", 1, 2 ** 53))
+        rows = self.rows("SELECT l.id,l.person,l.quarters,l.reason,l.at,l.kind,p.name,b.name AS by,"
+                         "(SELECT SUM(quarters) FROM ledger x WHERE x.person=l.person AND x.id<=l.id) AS balance "
+                         "FROM ledger l JOIN people p ON p.id=l.person LEFT JOIN people b ON b.id=l.by WHERE "
+                         + where + " ORDER BY l.id " + ("" if oldest else "DESC ") + "LIMIT 51", *args)
+        return {"rows": rows[:50], "more": len(rows) > 50, "totals": totals}
 
     def do_save(self, body):
         kind = body.get("kind")

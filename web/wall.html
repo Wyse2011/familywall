@@ -281,7 +281,7 @@ function draw() {
 }
 function drawQuest(q) {
   var c = q.who[0], over = c && c.done;
-  var note = over ? "Done by " + (q.team ? "everyone" : who(c.person).name) : c ? who(c.person).name + " is on it" : q.team ? "Team quest: everyone earns" : q.kind === "random" ? "Today's surprise" : q.kind === "once" ? "One time only" : "First to claim it";
+  var note = over ? "Done by " + (q.team ? "everyone" : listNames(q.who.map(function (x) { return who(x.person).name; }))) : c ? who(c.person).name + " is on it" : q.team ? "Team quest: everyone earns" : q.kind === "random" ? "Today's surprise" : q.kind === "once" ? "One time only" : "First to claim it";
   return el("button", { className: "quest" + (over ? " over" : c ? " taken" : ""), style: { "--c": c ? who(c.person).color : "" }, onclick: function () { if (!over) open(function () { return questSheet(q.id); }); } },
     iconOf(q) && el("b", { className: "emo" }, glyphs(iconOf(q))[0]), el("span", {}, q.title, el("em", {}, note)), stars(q.quarters), starIcon(4));
 }
@@ -293,8 +293,19 @@ function questSheet(id) {
   }
   var worth = stars(q.quarters) + (q.quarters === 4 ? " star" : " stars");
   if (q.team) return [el("h2", {}, q.title), el("p", {}, "Do it together and everyone earns " + worth + "."), el("button", { className: "big", style: { "--c": "#2b8a57" }, onclick: step("finish", null, "Great teamwork!") }, "We finished it together")];
-  if (c) return [el("h2", {}, q.title), el("p", {}, who(c.person).name + " claimed this for " + worth + "."), el("button", { className: "big", style: { "--c": who(c.person).color }, onclick: step("finish", c.person, who(c.person).name + " earned " + worth + "!") }, "It's finished"), el("button", { className: "big plain", onclick: step("drop", null, "Back up for grabs.") }, "Give it back")];
-  return [el("h2", {}, q.title), el("p", {}, "Worth " + worth + ". Who's taking it?"), kids().map(function (p) { return el("button", { className: "big", style: { "--c": p.color }, onclick: step("claim", p.id, "It's yours, " + p.name + "!") }, p.name); })];
+  /* Two or more kids did it together, so they split the stars. */
+  var mates = [], all = kids();
+  function together(list) {
+    var ids = list.map(function (p) { return p.id; }), each = starWord(shareOf(q.quarters, ids.length));
+    return el("button", { className: "big", style: { "--c": "#2b8a57" }, onclick: function () {
+      send("quest", { id: id, step: "did", people: ids }).then(function () { shut(); confetti(); toast(listNames(list.map(function (p) { return p.name; })) + " each earned " + each + "!"); }).catch(oops);
+    } }, (list.length === 2 && all.length === 2 ? "Both did it" : listNames(list.map(function (p) { return p.name; })) + " did it") + ": " + each + " each");
+  }
+  if (all.length > 2) all.forEach(function (p, i) { all.slice(i + 1).forEach(function (o) { mates.push(together([p, o])); }); });
+  if (all.length > 1 && all.length < 5) mates.push(together(all));
+  if (all.length > 3) mates = mates.slice(-1);
+  if (c) return [el("h2", {}, q.title), el("p", {}, who(c.person).name + " claimed this for " + worth + "."), el("button", { className: "big", style: { "--c": who(c.person).color }, onclick: step("finish", c.person, who(c.person).name + " earned " + worth + "!") }, "It's finished"), mates, el("button", { className: "big plain", onclick: step("drop", null, "Back up for grabs.") }, "Give it back")];
+  return [el("h2", {}, q.title), el("p", {}, "Worth " + worth + ". Who's taking it?"), kids().map(function (p) { return el("button", { className: "big", style: { "--c": p.color }, onclick: step("claim", p.id, "It's yours, " + p.name + "!") }, p.name); }), all.length > 1 && el("p", { style: { margin: "1.8rem 0 0" } }, "Already done together?"), mates];
 }
 function drawKid(p) {
   var list = inOrder(S.chores.filter(function (c) { return c.person === p.id && c.today; }));
